@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.campus</groupId>
+    <artifactId>campus-market-parent</artifactId>
+    <version>1.0.0</version>
+  </parent>
+  <artifactId>campus-market-payment</artifactId>
+  <name>campus-market-payment</name>
+  <description>支付模块：支付门面、渠道接口与模拟渠道、支付单。只认识订单号、付款人号和金额，看不见订单与用户类型（编译期保证）。</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.campus</groupId>
+      <artifactId>campus-market-common</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-data-jpa</artifactId>
+    </dependency>
+  </dependencies>
+</project>

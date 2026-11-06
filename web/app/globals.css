@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --animate-rise: rise 0.28s ease-out;
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+@layer base {
+  html { color-scheme: light; }
+  body { @apply bg-slate-50 text-slate-800 antialiased; }
+  ::selection { @apply bg-indigo-200/70; }
+}
+
+/*
+ * 窄屏表格：带 data-stack 的表格在 768px 以下改为“每条记录一张小卡片”，
+ * 单元格的标题取自 data-label。这样 8 列的用户表不必横向滚动，
+ * 也不会像宽屏表格那样在 375px 下被裁掉右侧的操作按钮。
+ * 未加 data-stack 的表格保持表格语义，由外层容器横向滚动。
+ */
+@media (max-width: 767px) {
+  table[data-stack] { display: block; }
+  table[data-stack] thead { display: none; }
+  table[data-stack] tbody { display: block; }
+  table[data-stack] tbody > tr {
+    display: block;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--color-slate-100);
+  }
+  table[data-stack] tbody > tr:last-child { border-bottom: 0; }
+  table[data-stack] tbody > tr:empty { display: none; }
+  table[data-stack] td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.25rem 0;
+    text-align: left;
+    border: 0;
+    word-break: break-word;
+  }
+  table[data-stack] td::before {
+    content: attr(data-label);
+    flex: none;
+    padding-top: 0.15rem;
+    font-size: 0.75rem;
+    color: var(--color-slate-400);
+  }
+  table[data-stack] td:not([data-label])::before { display: none; }
+  /* 空单元格（例如管理员自己那一行没有可禁用的操作）连同标签一起隐藏 */
+  table[data-stack] td:empty { display: none; }
+  /* 铺满整行的说明文字与操作按钮：标签单独一行 */
+  table[data-stack] td[data-label=""] { display: block; }
+  table[data-stack] td[data-block] { display: block; text-align: left; }
+  table[data-stack] td[data-block]::before { display: block; margin-bottom: 0.25rem; }
+}

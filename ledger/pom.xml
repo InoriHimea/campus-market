@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.campus</groupId>
+    <artifactId>campus-market-parent</artifactId>
+    <version>1.0.0</version>
+  </parent>
+  <artifactId>campus-market-ledger</artifactId>
+  <name>campus-market-ledger</name>
+  <description>担保复式账本：只依赖 JdbcTemplate，参数全是编号与金额，看不见订单、用户、支付类型（编译期保证）。</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-jdbc</artifactId>
+    </dependency>
+  </dependencies>
+</project>

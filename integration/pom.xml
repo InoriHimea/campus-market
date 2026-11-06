@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.campus</groupId>
+    <artifactId>campus-market-parent</artifactId>
+    <version>1.0.0</version>
+  </parent>
+  <artifactId>campus-market-integration</artifactId>
+  <name>campus-market-integration</name>
+  <description>外部接口的端口定义与本地模拟实现：校园身份校验、短信/邮件验证码、内容预审、图片处理、即时消息推送、行为埋点。不依赖任何业务模块，返回值里没有任何实体类型。</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.campus</groupId>
+      <artifactId>campus-market-common</artifactId>
+    </dependency>
+  </dependencies>
+</project>
