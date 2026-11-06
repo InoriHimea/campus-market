@@ -70,6 +70,25 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     };
   }, [open]);
 
+  useEffect(() => {
+    const timers = new Map<HTMLElement, number>();
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement) || !target.matches(".admin-content, .admin-desktop-nav nav, #admin-drawer nav")) return;
+      window.clearTimeout(timers.get(target));
+      target.dataset.scrolling = "true";
+      timers.set(target, window.setTimeout(() => {
+        delete target.dataset.scrolling;
+        timers.delete(target);
+      }, 800));
+    };
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener("scroll", onScroll, true);
+      timers.forEach((timer, target) => { window.clearTimeout(timer); delete target.dataset.scrolling; });
+    };
+  }, []);
+
   const sidebar = (
     <>
       <Link href="/" className="admin-brand mb-5 block px-2"><span className="admin-full"><Logo suffix="管理工作台" /></span><span className="admin-mini"><LogoMark /></span></Link>

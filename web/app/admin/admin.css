@@ -70,16 +70,15 @@
 }
 @media (prefers-reduced-transparency: reduce) { .admin-desktop-nav, .admin-toolbar { backdrop-filter: none !important; background: #fff !important; } }
 
-/* Native scrolling: quiet at rest, discoverable on pointer/keyboard interaction. */
+/* Native scrolling: visible during scrolling, hidden after 800ms idle. */
 .admin-content, .admin-desktop-nav nav, #admin-drawer nav {
   --scroll-thumb: transparent;
   scrollbar-width: thin;
   scrollbar-color: var(--scroll-thumb) transparent;
   scrollbar-gutter: stable;
 }
-.admin-content:hover, .admin-content:focus-within,
-.admin-desktop-nav nav:hover, .admin-desktop-nav nav:focus-within,
-#admin-drawer nav:hover, #admin-drawer nav:focus-within { --scroll-thumb: #528b7880; }
+.admin-content[data-scrolling], .admin-desktop-nav nav[data-scrolling],
+#admin-drawer nav[data-scrolling] { --scroll-thumb: #528b7880; }
 .admin-content::-webkit-scrollbar, .admin-desktop-nav nav::-webkit-scrollbar, #admin-drawer nav::-webkit-scrollbar { width: 8px; height: 8px; }
 .admin-content::-webkit-scrollbar-track, .admin-desktop-nav nav::-webkit-scrollbar-track, #admin-drawer nav::-webkit-scrollbar-track { background: transparent; }
 .admin-content::-webkit-scrollbar-thumb, .admin-desktop-nav nav::-webkit-scrollbar-thumb, #admin-drawer nav::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border: 2px solid transparent; background-clip: padding-box; border-radius: 999px; }
