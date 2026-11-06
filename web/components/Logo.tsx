@@ -5,7 +5,7 @@
 export function LogoMark({ className = "h-7 w-7", dark = false }: { className?: string; dark?: boolean }) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 ${dark ? "ring-1 ring-white/15" : ""} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-lg bg-[var(--brand)] ${dark ? "ring-1 ring-white/15" : ""} ${className}`}
       aria-hidden="true"
     >
       <svg viewBox="0 0 48 48" className="h-[86%] w-[86%]" fill="none">
@@ -23,15 +23,15 @@ export function LogoMark({ className = "h-7 w-7", dark = false }: { className?: 
   );
 }
 
-/** 标志 + 字标。admin 用 dark=false 放在深色侧栏上时仍用同一种渐变底，靠 ring 与底色区分。 */
+/** 标志 + 字标。dark 用于深色背景，品牌色保持一致。 */
 export function Logo({ suffix, dark = false, className = "" }: { suffix?: string; dark?: boolean; className?: string }) {
   return (
     <span className={`flex items-center gap-2 ${className}`}>
       <LogoMark dark={dark} />
       <span className="flex flex-col leading-none">
         <span className="text-[15px] font-semibold tracking-tight">校园二手</span>
-        <span className={`mt-0.5 text-[9px] font-medium uppercase tracking-[0.16em] ${dark ? "text-white/45" : "text-slate-400"}`}>
-          {suffix ?? "CAMPUS MARKET"}
+        <span className={`mt-0.5 text-[10px] font-normal tracking-wide ${dark ? "text-white/45" : "text-slate-400"}`}>
+          {suffix ?? "闲置流转，校内面交"}
         </span>
       </span>
     </span>

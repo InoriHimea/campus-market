@@ -1,0 +1,19 @@
+/* Scoped workspace presentation; business forms and data contracts stay unchanged. */
+.admin-workspace main { overflow-wrap: anywhere; }
+.admin-workspace :focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+.admin-dashboard > .grid > * { min-width: 0; }
+.admin-dashboard svg[aria-label="近期订单趋势"] [stroke="#6366f1"] { stroke: #64748b; }
+.admin-dashboard svg[aria-label="近期订单趋势"] [stroke="#10b981"] { stroke: var(--brand); }
+.admin-dashboard svg rect[fill="#6366f1"] { fill: var(--brand); }
+.admin-audit-table th { background: #f8fafc; }
+.admin-audit-table th, .admin-audit-table td { padding: 0.75rem; vertical-align: top; }
+.admin-audit-table tbody tr:hover { background: #f8fafc; }
+.admin-audit-table code { white-space: normal; overflow-wrap: anywhere; }
+@media (min-width: 768px) {
+  .admin-audit-table { table-layout: fixed; }
+  .admin-audit-table th:first-child { width: 20%; }
+  .admin-audit-table th:last-child { width: 30%; }
+}
+@media (max-width: 767px) {
+  .admin-audit-table td { padding-left: 0; padding-right: 0; }
+}

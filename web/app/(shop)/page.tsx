@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api, type Announcement, type Category, type ItemCard, type Page } from "@/lib/api";
 import { ItemCardView } from "@/components/ItemCardView";
-import { Button, Card, Empty, inputCls, Pager, Skeleton } from "@/components/ui";
+import { Button, Empty, inputCls, Pager, Skeleton } from "@/components/ui";
 
 function Home() {
   const sp = useSearchParams();
@@ -47,53 +47,48 @@ function Home() {
   }
 
   return (
-    <div className="space-y-6">
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 px-6 py-10 text-white shadow-lg sm:px-10">
-        <div className="absolute -right-10 -top-10 h-48 w-48 rounded-full bg-white/10 blur-2xl" />
-        <h1 className="relative text-2xl font-bold sm:text-3xl">毕业季，让闲置在校园里流转</h1>
-        <p className="relative mt-2 max-w-xl text-sm text-indigo-100">选好面交点，当面验货，付款先进担保账户；核销码确认交接后，货款才放给卖家。</p>
-        <form className="relative mt-6 flex max-w-xl gap-2" onSubmit={(e) => { e.preventDefault(); go({ q: q.trim() || null }); }}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索教材、数码、生活用品…"
-            className="block w-full rounded-xl border-0 bg-white/95 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:ring-2 focus:ring-white" />
-          <Button type="submit" className="!bg-slate-900 hover:!bg-slate-800">搜索</Button>
+    <div className="space-y-3 sm:space-y-5">
+      <section className="border-b border-slate-200 pb-3 sm:pb-5">
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-1 sm:gap-3">
+          <div><p className="mb-1 text-xs font-medium tracking-widest text-[var(--brand)]">校园闲置 · 就近交易</p><h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">发现校园里的好物</h1></div>
+          <p className="text-xs leading-6 text-slate-500">校内面交，当面验货 · 核销确认后放款</p>
+        </div>
+        <form className="flex gap-2 rounded-xl border border-slate-200 bg-white p-2" onSubmit={(e) => { e.preventDefault(); go({ q: q.trim() || null }); }}>
+          <input aria-label="搜索商品" value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索教材、数码、生活用品…" className="min-w-0 flex-1 rounded-lg bg-transparent px-2 py-2 text-sm text-slate-900 outline-none focus:ring-2 focus:ring-[var(--brand)] sm:px-3" />
+          <Button type="submit">搜索</Button>
         </form>
       </section>
-
       {notes.length > 0 && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {notes.slice(0, 2).map((n) => (
-            <Card key={n.id} className="!p-4">
-              <p className="text-sm font-medium text-slate-900">📢 {n.title}</p>
-              <p className="mt-1 line-clamp-2 text-xs text-slate-500">{n.content}</p>
-            </Card>
+        <aside aria-label="校园公告" className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white px-4">
+          {notes.map((n) => (
+            <details key={n.id} className="group py-2">
+              <summary className="cursor-pointer truncate text-sm font-medium text-slate-800 marker:text-[var(--brand)]"><span className="mr-2 text-xs font-medium text-[var(--brand)]">公告</span>{n.title}</summary>
+              <p className="mt-2 whitespace-pre-wrap break-words pb-1 text-xs leading-6 text-slate-600">{n.content}</p>
+            </details>
           ))}
-        </div>
+        </aside>
       )}
-
-      <div className="flex flex-wrap items-center gap-2">
-        <button onClick={() => go({ category: null })}
-          className={`rounded-full px-3.5 py-1.5 text-sm transition ${!category ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"}`}>全部</button>
-        {cats.map((c) => (
-          <button key={c.id} onClick={() => go({ category: String(c.id) })}
-            className={`rounded-full px-3.5 py-1.5 text-sm transition ${category === String(c.id) ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"}`}>{c.name}</button>
-        ))}
-        <div className="ml-auto flex items-center gap-2 text-sm">
-          <input defaultValue={min} placeholder="最低价" inputMode="decimal" className={`${inputCls} !w-24`}
-            onBlur={(e) => e.target.value !== min && go({ min: e.target.value || null })} />
-          <span className="text-slate-400">–</span>
-          <input defaultValue={max} placeholder="最高价" inputMode="decimal" className={`${inputCls} !w-24`}
-            onBlur={(e) => e.target.value !== max && go({ max: e.target.value || null })} />
-          <select value={sort} onChange={(e) => go({ sort: e.target.value || null })} className={`${inputCls} !w-auto`}>
-            <option value="">最新发布</option>
-            <option value="price_asc">价格从低到高</option>
-            <option value="price_desc">价格从高到低</option>
-          </select>
+      <section aria-label="商品筛选" className="space-y-2 sm:space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <button aria-pressed={!category} onClick={() => go({ category: null })} className={`rounded-lg px-3.5 py-2 text-sm transition ${!category ? "bg-[var(--brand)] text-white" : "bg-white text-slate-600 hover:bg-slate-100"}`}>全部商品</button>
+          {cats.map((c) => <button key={c.id} aria-pressed={category === String(c.id)} onClick={() => go({ category: String(c.id) })} className={`rounded-lg px-3.5 py-2 text-sm transition ${category === String(c.id) ? "bg-[var(--brand)] text-white" : "bg-white text-slate-600 hover:bg-slate-100"}`}>{c.name}</button>)}
         </div>
-      </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2 sm:pt-4">
+          <h2 className="text-base font-semibold text-slate-900">{query ? `“${query}”的搜索结果` : "在售好物"}</h2>
+          <div className="flex w-full flex-wrap items-center gap-2 text-sm sm:w-auto">
+            <input key={`min-${min}`} aria-label="最低价" defaultValue={min} placeholder="最低价" inputMode="decimal" className={`${inputCls} !w-20 sm:!w-24`} onBlur={(e) => e.target.value !== min && go({ min: e.target.value || null })} />
+            <span className="text-slate-400">–</span>
+            <input key={`max-${max}`} aria-label="最高价" defaultValue={max} placeholder="最高价" inputMode="decimal" className={`${inputCls} !w-20 sm:!w-24`} onBlur={(e) => e.target.value !== max && go({ max: e.target.value || null })} />
+            <select aria-label="商品排序" value={sort} onChange={(e) => go({ sort: e.target.value || null })} className={`${inputCls} !w-auto min-w-0 flex-1 sm:flex-none`}>
+              <option value="">最新发布</option><option value="price_asc">价格从低到高</option><option value="price_desc">价格从高到低</option>
+            </select>
+          </div>
+        </div>
+      </section>
 
       {err && <p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{err}</p>}
       {!data && !err && (
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
           {Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="aspect-[4/5]" />)}
         </div>
       )}
@@ -101,7 +96,7 @@ function Home() {
       {data && data.content.length > 0 && (
         <>
           <p className="text-sm text-slate-500">共 {data.total} 件在售商品</p>
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
             {data.content.map((it) => <ItemCardView key={it.id} item={it} />)}
           </div>
           <Pager page={data.page} totalPages={data.totalPages} onPage={(p) => go({ page: String(p) })} />

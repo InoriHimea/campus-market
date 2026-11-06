@@ -55,20 +55,20 @@ export function ShopNav() {
   const visible = ready ? links.filter((l) => !l.auth || me) : links.filter((l) => !l.auth);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/85 backdrop-blur">
-      <div className={`${containerCls(width)} flex h-14 items-center gap-3 sm:gap-6`}>
+    <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white">
+      <div className={`${containerCls(width)} flex min-h-16 items-center gap-3 py-2 sm:gap-5`}>
         <Link href="/" className="shrink-0 text-slate-900">
           <Logo />
         </Link>
-        <nav className="hidden gap-1 xl:flex">
+        <nav className="hidden gap-0.5 2xl:flex">
           {visible.map((l) => (
             <Link key={l.href} href={l.href}
-              className={`rounded-lg px-3 py-1.5 text-sm transition ${path === l.href ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}>
+              className={`rounded-lg px-2.5 py-2 text-sm transition-colors ${path === l.href ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand)]" : "text-slate-600 hover:bg-slate-100"}`}>
               {l.text}{l.href === "/messages" && unread > 0 && <span className="ml-1 rounded-full bg-rose-600 px-1.5 text-xs text-white" aria-label={`${unread} 条未读私信`}>{unread}</span>}
             </Link>
           ))}
           {me?.role === "ADMIN" && (
-            <Link href="/admin" className="rounded-lg px-3 py-1.5 text-sm text-violet-700 hover:bg-violet-50">管理后台</Link>
+            <Link href="/admin" className="rounded-lg px-3 py-1.5 text-sm text-[var(--brand)] hover:bg-[var(--brand-soft)]">管理后台</Link>
           )}
         </nav>
         <div className="ml-auto flex items-center gap-2">
@@ -87,10 +87,10 @@ export function ShopNav() {
           {ready && !me && (
             <>
               <Link href="/login" className="rounded-lg px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100">登录</Link>
-              <Link href="/register" className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500">注册</Link>
+              <Link href="/register" className="rounded-lg bg-[var(--brand)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-strong)]">注册</Link>
             </>
           )}
-          <button className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 xl:hidden" aria-label="菜单" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <button className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 2xl:hidden" aria-label="菜单" aria-expanded={open} onClick={() => setOpen(!open)}>
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8">
               {open
                 ? <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
@@ -100,17 +100,17 @@ export function ShopNav() {
         </div>
       </div>
       {open && (
-        <nav className="border-t border-slate-200/70 bg-white px-4 py-2.5 xl:hidden">
+        <nav className="border-t border-slate-200/70 bg-white px-4 py-2.5 2xl:hidden">
           <div className="flex flex-col gap-0.5">
             {!ready && <span className="px-3 py-2.5 text-sm text-slate-400">加载中…</span>}
             {visible.map((l) => (
               <Link key={l.href} href={l.href}
-                className={`rounded-lg px-3 py-2.5 text-sm ${path === l.href ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-700 hover:bg-slate-100"}`}>
+                className={`rounded-lg px-3 py-2.5 text-sm ${path === l.href ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand)]" : "text-slate-700 hover:bg-slate-100"}`}>
                 {l.text}{l.href === "/messages" && unread > 0 && <span className="ml-1 rounded-full bg-rose-600 px-1.5 text-xs text-white" aria-label={`${unread} 条未读私信`}>{unread}</span>}
               </Link>
             ))}
             {me?.role === "ADMIN" && (
-              <Link href="/admin" className="rounded-lg px-3 py-2.5 text-sm font-medium text-violet-700 hover:bg-violet-50">管理后台</Link>
+              <Link href="/admin" className="rounded-lg px-3 py-2.5 text-sm font-medium text-[var(--brand)] hover:bg-[var(--brand-soft)]">管理后台</Link>
             )}
           </div>
           <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2.5">

@@ -16,40 +16,44 @@ export default function Dashboard() {
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { api.get<Dashboard>("/api/admin/dashboard").then(setD).catch((e) => setErr(e instanceof ApiError ? e.message : "无法连接服务器")); }, []);
 
-  if (err) return <p className="rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{err}</p>;
-  if (!d) return <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28" />)}</div>;
+  if (err) return <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{err}</p>;
+  if (!d) return <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="正在加载仪表盘" aria-busy="true">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-28" />)}</div>;
 
   const k = d.kpi;
   const reconciled = Math.abs(k.escrowBalance - k.heldAmount) < 0.005;
   const cards = [
-    { label: "成交额", value: money(k.turnover), hint: `${k.completedOrders} 笔已完成订单`, grad: "from-indigo-500 to-violet-500" },
-    { label: "已付款金额", value: money(k.paidAmount), hint: "已付款 + 已完成", grad: "from-emerald-500 to-teal-500" },
-    { label: "订单总数", value: String(k.orders), hint: `支付成功 ${k.paymentSucceeded} / 失败 ${k.paymentFailed}`, grad: "from-sky-500 to-cyan-500" },
-    { label: "待审核商品", value: String(k.pendingItems), hint: `在售 ${k.onSaleItems} 件 · 用户 ${k.users}`, grad: "from-amber-500 to-orange-500" },
-    { label: "担保户余额", value: money(k.escrowBalance), hint: reconciled ? `与已付款订单 ${money(k.heldAmount)} 对账一致` : `与已付款订单 ${money(k.heldAmount)} 不一致，请查账本`, grad: reconciled ? "from-teal-600 to-emerald-600" : "from-rose-600 to-red-600" },
-    { label: "退款", value: money(k.refundedAmount), hint: `${k.refundedOrders} 笔已退款订单`, grad: "from-slate-600 to-slate-700" },
+    { label: "成交额", value: money(k.turnover), hint: `${k.completedOrders} 笔已完成订单`, alert: false },
+    { label: "已付款金额", value: money(k.paidAmount), hint: "已付款 + 已完成", alert: false },
+    { label: "订单总数", value: String(k.orders), hint: `支付成功 ${k.paymentSucceeded} / 失败 ${k.paymentFailed}`, alert: false },
+    { label: "待审核商品", value: String(k.pendingItems), hint: `在售 ${k.onSaleItems} 件 · 用户 ${k.users}`, alert: false },
+    { label: "担保户余额", value: money(k.escrowBalance), hint: reconciled ? `与已付款订单 ${money(k.heldAmount)} 对账一致` : `与已付款订单 ${money(k.heldAmount)} 不一致，请查账本`, alert: !reconciled },
+    { label: "退款", value: money(k.refundedAmount), hint: `${k.refundedOrders} 笔已退款订单`, alert: false },
   ];
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-xl font-bold text-slate-900">仪表盘</h1>
+    <div className="admin-dashboard space-y-5">
+      <div className="border-b border-slate-200 pb-4">
+        <p className="mb-1 text-xs font-medium text-[var(--brand)]">工作概览</p>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">仪表盘</h1>
+        <p className="mt-2 text-sm text-slate-500">查看校园交易、商品审核与资金对账情况。</p>
+      </div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {cards.map((c) => (
-          <div key={c.label} className={`rounded-2xl bg-gradient-to-br ${c.grad} p-5 text-white shadow-sm`}>
-            <p className="text-xs text-white/80">{c.label}</p>
-            <p className="mt-1 text-2xl font-bold">{c.value}</p>
-            <p className="mt-1 text-xs text-white/75">{c.hint}</p>
+          <div key={c.label} className={`min-w-0 rounded-lg border p-4 ${c.alert ? "border-rose-300 bg-rose-50" : "border-slate-200 bg-white"}`}>
+            <p className="text-xs font-medium text-slate-500">{c.label}</p>
+            <p className={`mt-2 break-words text-2xl font-semibold tabular-nums tracking-tight ${c.alert ? "text-rose-700" : "text-slate-900"}`}>{c.value}</p>
+            <p className={`mt-2 text-xs leading-5 ${c.alert ? "text-rose-700" : "text-slate-500"}`}>{c.hint}</p>
           </div>
         ))}
       </div>
 
       <div className="grid gap-4 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
-          <div className="mb-2 flex items-center justify-between">
+        <Card className="min-w-0 xl:col-span-2">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-semibold text-slate-900">近 {d.trend.length} 天订单趋势</h2>
             <div className="flex gap-4 text-xs text-slate-500">
-              <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-indigo-500" />新订单</span>
-              <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-emerald-500" />完成订单</span>
+              <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-slate-500" />新订单</span>
+              <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-[var(--brand)]" />完成订单</span>
             </div>
           </div>
           <TrendChart data={d.trend} />
@@ -60,7 +64,7 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 xl:grid-cols-3">
         <Card><h2 className="mb-3 font-semibold text-slate-900">订单状态分布</h2><BarList items={Object.entries(d.orderStatus).map(([c, v]) => ({ label: ORDER_LABEL[c] ?? c, value: v }))} /></Card>
         <Card><h2 className="mb-3 font-semibold text-slate-900">商品状态分布</h2><BarList items={Object.entries(d.itemStatus).map(([c, v]) => ({ label: ITEM_LABEL[c] ?? c, value: v }))} /></Card>
         <Card>
@@ -70,8 +74,8 @@ export default function Dashboard() {
       </div>
 
       {hasPermission(me, "AUDIT") && <Card className="overflow-x-auto">
-        <h2 className="mb-3 font-semibold text-slate-900">最近管理操作</h2>
-        <table className="w-full text-left text-sm" data-stack>
+        <div className="mb-4 border-b border-slate-200 pb-3"><h2 className="font-semibold text-slate-900">最近管理操作</h2><p className="mt-1 text-xs text-slate-500">保留操作人、对象与说明，便于追溯管理记录。</p></div>
+        <table className="admin-audit-table w-full text-left text-sm" data-stack>
           <thead className="text-xs text-slate-500"><tr><th className="pb-2 font-medium">时间</th><th className="pb-2 font-medium">操作人</th><th className="pb-2 font-medium">动作</th><th className="pb-2 font-medium">对象</th><th className="pb-2 font-medium">说明</th></tr></thead>
           <tbody className="divide-y divide-slate-100">
             {d.recentAudits.map((a, i) => (

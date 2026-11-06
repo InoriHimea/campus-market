@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RequireLogin } from "@/components/RequireLogin";
 import { useSession } from "@/components/session";
 import { Logo } from "@/components/Logo";
 import { WidthToggle, useWidth } from "@/components/layout-pref";
 import { adminPagePermissions, hasPermission } from "@/lib/api";
+import "./admin.css";
 
 const nav = [
   { href: "/admin", text: "仪表盘", icon: "M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z" },
@@ -26,74 +27,114 @@ const nav = [
   { href: "/admin/operations", text: "运营统计", icon: "M4 20V10m8 10V4m8 16v-7" },
 ];
 
+const groups = [
+  { title: "工作概览", paths: ["/admin", "/admin/operations"] },
+  { title: "审核与治理", paths: ["/admin/items", "/admin/seller-applications", "/admin/moderation", "/admin/reports", "/admin/appeals"] },
+  { title: "校园运营", paths: ["/admin/users", "/admin/categories", "/admin/meetups", "/admin/announcements"] },
+  { title: "财务与系统", paths: ["/admin/ledger", "/admin/audit", "/admin/integration"] },
+];
+
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const { me, signOut } = useSession();
   const { width } = useWidth();
   const [open, setOpen] = useState(false);
+  const drawer = useRef<HTMLElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const current = nav.find((n) => n.href === path) ?? nav.find((n) => n.href !== "/admin" && path.startsWith(`${n.href}/`));
+  const currentGroup = groups.find((group) => group.paths.includes(current?.href ?? ""));
 
-  // 路由变化后自动收起抽屉（移动端点完链接不应继续盖住页面）
   useEffect(() => setOpen(false), [path]);
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    drawer.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Tab") return;
+      const elements = drawer.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])');
+      if (!elements?.length) return;
+      const first = elements[0];
+      const last = elements[elements.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+      menuButton.current?.focus();
+    };
+  }, [open]);
 
   const sidebar = (
     <>
-      <Link href="/" className="mb-6 flex items-center gap-2 px-2 text-white">
-        <Logo suffix="ADMIN CONSOLE" dark />
-      </Link>
-      <nav className="flex flex-col gap-1">
-        {nav.filter((n) => hasPermission(me, adminPagePermissions[n.href])).map((n) => {
-          const active = n.href === "/admin" ? path === "/admin" : path.startsWith(n.href);
-          return (
-            <Link key={n.href} href={n.href}
-              className={`flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm transition ${active ? "bg-slate-800 text-white" : "text-slate-400 hover:bg-slate-800/60 hover:text-white"}`}>
-              <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={n.icon} /></svg>
-              {n.text}
-            </Link>
-          );
+      <Link href="/" className="mb-5 block px-2 pr-8"><Logo suffix="管理工作台" /></Link>
+      <nav aria-label="管理导航" className="min-h-0 flex-1 space-y-4 overflow-y-auto pb-5">
+        {groups.map((group) => {
+          const links = group.paths.flatMap((href) => nav.filter((n) => n.href === href && hasPermission(me, adminPagePermissions[n.href])));
+          if (!links.length) return null;
+          return <section key={group.title}>
+            <h2 className="mb-1 px-3 text-[11px] font-medium tracking-wider text-slate-400">{group.title}</h2>
+            <div className="space-y-0.5">{links.map((n) => {
+              const active = n.href === "/admin" ? path === "/admin" : path === n.href || path.startsWith(`${n.href}/`);
+              return <Link key={n.href} href={n.href} aria-current={active ? "page" : undefined}
+                className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors ${active ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand)]" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}>
+                <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={n.icon} /></svg>
+                {n.text}
+              </Link>;
+            })}</div>
+          </section>;
         })}
       </nav>
-      <div className="mt-auto border-t border-slate-800 px-2 pt-4 text-xs">
-        <p className="text-slate-400">{me?.nickname ?? "—"}（{me?.adminRole ?? "管理员"}）</p>
-        <button className="mt-2 text-slate-400 hover:text-white" onClick={async () => { await signOut(); router.push("/"); }}>退出登录</button>
+      <div className="shrink-0 border-t border-slate-200 px-2 pt-4">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[var(--brand-soft)] text-sm font-semibold text-[var(--brand)]">{me?.nickname?.slice(0, 1) ?? "—"}</span>
+          <div className="min-w-0"><p className="truncate text-sm font-medium text-slate-800">{me?.nickname ?? "—"}</p><p className="truncate text-xs text-slate-500">{me?.adminRole ?? "—"}</p></div>
+        </div>
+        <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
+          <Link href="/" className="py-1 hover:text-[var(--brand)]">返回商城</Link>
+          <button className="py-1 hover:text-rose-700" onClick={async () => { await signOut(); router.push("/"); }}>退出登录</button>
+        </div>
       </div>
     </>
   );
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      {/* 移动端顶栏：桌面端由侧栏承担，这里只在 md 以下出现 */}
-      <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-800 bg-slate-900 px-4 text-white lg:hidden">
-        <button className="rounded-lg p-2 hover:bg-slate-800" aria-label="打开导航" aria-expanded={open} onClick={() => setOpen(true)}>
-          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" /></svg>
+    <div className="admin-workspace min-h-screen bg-slate-50 text-slate-900">
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-slate-200 bg-white px-3 lg:hidden">
+        <button ref={menuButton} className="rounded-md p-2 text-slate-600 hover:bg-slate-100" aria-label="打开导航" aria-expanded={open} aria-controls="admin-drawer" onClick={() => setOpen(true)}>
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" /></svg>
         </button>
-        <Link href="/admin"><Logo suffix="ADMIN CONSOLE" dark /></Link>
-        <Link href="/" className="ml-auto text-xs text-slate-400 hover:text-white">返回商城</Link>
+        <Link href="/admin" className="min-w-0"><Logo suffix="管理工作台" /></Link>
+        <Link href="/" className="ml-auto shrink-0 text-xs text-slate-500">返回商城</Link>
       </header>
-
-      <div className="lg:grid lg:grid-cols-[232px_1fr]">
-        <aside className="hidden bg-slate-900 px-3 py-5 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col">
-          {sidebar}
-        </aside>
-
-        {open && (
-          <div className="fixed inset-0 z-40 lg:hidden">
-            <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={() => setOpen(false)} aria-hidden />
-            <aside className="relative flex h-full w-64 flex-col bg-slate-900 px-3 py-5 text-slate-300 shadow-2xl">
-              <button className="absolute right-3 top-3 rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white" aria-label="关闭导航" onClick={() => setOpen(false)}>
-                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" /></svg>
-              </button>
-              {sidebar}
-            </aside>
-          </div>
-        )}
-
-        <main className={`min-w-0 px-4 py-5 sm:px-5 sm:py-6 lg:px-8 ${width === "wide" ? "max-w-none" : "mx-auto w-full max-w-6xl"}`}>
-          <div className="mb-4 hidden justify-end lg:flex">
-            <WidthToggle />
-          </div>
-          <RequireLogin admin>{hasPermission(me, adminPagePermissions[path]) ? children : <section role="alert" className="rounded-xl border border-rose-200 bg-white p-5"><h1 className="text-xl font-bold">无权访问</h1><p className="mt-2 text-sm text-slate-600">当前管理员角色没有此页面的权限。请联系超级管理员调整权限。</p><Link href="/admin" className="mt-4 inline-block text-indigo-700">返回仪表盘</Link></section>}</RequireLogin>
-        </main>
+      <div className="lg:grid lg:grid-cols-[224px_minmax(0,1fr)]">
+        <aside className="hidden border-r border-slate-200 bg-white px-3 py-5 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col">{sidebar}</aside>
+        {open && <div className="fixed inset-0 z-40 lg:hidden">
+          <div className="absolute inset-0 bg-slate-900/30" onClick={() => setOpen(false)} aria-hidden />
+          <aside ref={drawer} id="admin-drawer" role="dialog" aria-modal="true" aria-label="管理导航" className="relative flex h-full w-72 max-w-[85vw] flex-col border-r border-slate-200 bg-white px-3 py-5">
+            <button className="absolute right-3 top-3 rounded-md p-2 text-slate-500 hover:bg-slate-100" aria-label="关闭导航" onClick={() => setOpen(false)}>
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" /></svg>
+            </button>
+            {sidebar}
+          </aside>
+        </div>}
+        <div className="min-w-0">
+          <header className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+            <nav aria-label="页面路径" className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-slate-500">
+              <Link href="/admin" className="hover:text-[var(--brand)]">管理工作台</Link><span aria-hidden>/</span>
+              {currentGroup && <><span>{currentGroup.title}</span><span aria-hidden>/</span></>}
+              <span aria-current="page" className="font-medium text-slate-800">{current?.text ?? "管理页面"}</span>
+            </nav>
+            <div className="hidden lg:block"><WidthToggle /></div>
+          </header>
+          <main className={`min-w-0 px-4 py-5 sm:px-6 sm:py-6 ${width === "wide" ? "max-w-none" : "mx-auto w-full max-w-6xl"}`}>
+            <RequireLogin admin>{hasPermission(me, adminPagePermissions[path]) ? children : <section role="alert" className="rounded-lg border border-rose-200 bg-white p-5"><h1 className="text-xl font-bold">无权访问</h1><p className="mt-2 text-sm text-slate-600">当前管理员角色没有此页面的权限。请联系超级管理员调整权限。</p><Link href="/admin" className="mt-4 inline-block text-[var(--brand)]">返回仪表盘</Link></section>}</RequireLogin>
+          </main>
+        </div>
       </div>
     </div>
   );

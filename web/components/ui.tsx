@@ -29,7 +29,7 @@ export function StatusBadge({ kind, code, label }: { kind: "item" | "order"; cod
 
 type Variant = "primary" | "secondary" | "danger" | "ghost" | "success";
 const btnVariant: Record<Variant, string> = {
-  primary: "bg-indigo-600 text-white hover:bg-indigo-500 focus-visible:outline-indigo-600",
+  primary: "bg-[var(--brand)] text-white hover:bg-[var(--brand-strong)] focus-visible:outline-[var(--brand)]",
   secondary: "bg-white text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 focus-visible:outline-slate-400",
   danger: "bg-rose-600 text-white hover:bg-rose-500 focus-visible:outline-rose-600",
   success: "bg-emerald-600 text-white hover:bg-emerald-500 focus-visible:outline-emerald-600",
@@ -43,13 +43,13 @@ export function Button({
   return (
     <button
       {...rest}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-lg font-medium shadow-sm transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${sz} ${btnVariant[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${sz} ${btnVariant[variant]} ${className}`}
     />
   );
 }
 
 export const inputCls =
-  "block w-full rounded-lg border-0 bg-white px-3 py-2 text-sm text-slate-900 ring-1 ring-inset ring-slate-300 placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600";
+  "block w-full rounded-lg border-0 bg-white px-3 py-2 text-sm text-slate-900 ring-1 ring-inset ring-slate-300 placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-[var(--brand)]";
 
 export function Field({ label, error, hint, children }: { label: string; error?: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -63,7 +63,7 @@ export function Field({ label, error, hint, children }: { label: string; error?:
 }
 
 export function Card({ className = "", children }: { className?: string; children: React.ReactNode }) {
-  return <div className={`rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200/70 ${className}`}>{children}</div>;
+  return <div className={`rounded-xl bg-white p-5 ring-1 ring-slate-200/80 ${className}`}>{children}</div>;
 }
 
 export function Empty({ title, hint, action }: { title: string; hint?: string; action?: { href: string; text: string } }) {
