@@ -51,7 +51,7 @@ export function TrendChart({ data }: { data: DayPoint[] }) {
 }
 
 /** 水平条形：条长用 SVG rect 的 width 属性，最长的占满。 */
-export function BarList({ items }: { items: { label: string; value: number }[] }) {
+export function BarList({ items }: { items: { label: string; value: number; color?: string }[] }) {
   const max = Math.max(1, ...items.map((i) => i.value));
   if (items.length === 0) return <p className="text-sm text-slate-400">暂无数据</p>;
   return (
@@ -61,7 +61,7 @@ export function BarList({ items }: { items: { label: string; value: number }[] }
           <div className="mb-1 flex justify-between text-xs text-slate-600"><span>{it.label}</span><span className="font-medium text-slate-900">{it.value}</span></div>
           <svg viewBox="0 0 100 6" preserveAspectRatio="none" className="h-1.5 w-full" aria-hidden>
             <rect width="100" height="6" rx="3" fill="#f1f5f9" />
-            <rect width={(it.value / max) * 100} height="6" rx="3" fill="#6366f1"><title>{`${it.label} ${it.value}`}</title></rect>
+            <rect width={(it.value / max) * 100} height="6" rx="3" fill={it.color ?? "#6366f1"}><title>{`${it.label} ${it.value}`}</title></rect>
           </svg>
         </li>
       ))}

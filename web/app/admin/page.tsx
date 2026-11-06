@@ -8,7 +8,11 @@ import { useSession } from "@/components/session";
 import { hasPermission } from "@/lib/api";
 
 const ORDER_LABEL: Record<string, string> = { PENDING_PAYMENT: "待付款", PAID: "已付款", COMPLETED: "已完成", CANCELLED: "已取消", REFUNDED: "已退款" };
-const ITEM_LABEL: Record<string, string> = { PENDING: "待审核", ON_SALE: "在售", LOCKED: "交易中", SOLD: "已售出", OFF_SHELF: "已下架", REJECTED: "审核驳回" };
+const ITEM_LABEL: Record<string, string> = { DRAFT: "草稿", PENDING: "待审核", ON_SALE: "在售", LOCKED: "交易中", SOLD: "已售出", OFF_SHELF: "已下架", REJECTED: "审核驳回" };
+
+const ORDER_COLOR: Record<string, string> = { PENDING_PAYMENT: "#c58b2a", PAID: "#4c83cf", COMPLETED: "#21956d", CANCELLED: "#8793a3", REFUNDED: "#8973c9" };
+const ITEM_COLOR: Record<string, string> = { DRAFT: "#94a3b8", PENDING: "#c58b2a", ON_SALE: "#21956d", LOCKED: "#4c83cf", SOLD: "#2597a0", OFF_SHELF: "#8793a3", REJECTED: "#cc6370" };
+const CATEGORY_COLOR: Record<string, string> = { "生活用品": "#2597a0", "运动器材": "#dd8a48", "教材书籍": "#4c83cf", "数码电子": "#8973c9", "服饰鞋包": "#c96f98", "其他": "#8793a3" };
 
 export default function Dashboard() {
   const { me } = useSession();
@@ -52,7 +56,7 @@ export default function Dashboard() {
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-semibold text-slate-900">近 {d.trend.length} 天订单趋势</h2>
             <div className="flex gap-4 text-xs text-slate-500">
-              <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-slate-500" />新订单</span>
+              <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-[#4c83cf]" />新订单</span>
               <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-[var(--brand)]" />完成订单</span>
             </div>
           </div>
@@ -60,13 +64,13 @@ export default function Dashboard() {
         </Card>
         <Card>
           <h2 className="mb-3 font-semibold text-slate-900">在售商品最多的分类</h2>
-          <BarList items={d.topCategories.map((c) => ({ label: c.name, value: c.count }))} />
+          <BarList items={d.topCategories.map((c) => ({ label: c.name, value: c.count, color: CATEGORY_COLOR[c.name] ?? "#64748b" }))} />
         </Card>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-3">
-        <Card><h2 className="mb-3 font-semibold text-slate-900">订单状态分布</h2><BarList items={Object.entries(d.orderStatus).map(([c, v]) => ({ label: ORDER_LABEL[c] ?? c, value: v }))} /></Card>
-        <Card><h2 className="mb-3 font-semibold text-slate-900">商品状态分布</h2><BarList items={Object.entries(d.itemStatus).map(([c, v]) => ({ label: ITEM_LABEL[c] ?? c, value: v }))} /></Card>
+        <Card><h2 className="mb-3 font-semibold text-slate-900">订单状态分布</h2><BarList items={Object.entries(d.orderStatus).map(([c, v]) => ({ label: ORDER_LABEL[c] ?? c, value: v, color: ORDER_COLOR[c] ?? "#64748b" }))} /></Card>
+        <Card><h2 className="mb-3 font-semibold text-slate-900">商品状态分布</h2><BarList items={Object.entries(d.itemStatus).map(([c, v]) => ({ label: ITEM_LABEL[c] ?? c, value: v, color: ITEM_COLOR[c] ?? "#64748b" }))} /></Card>
         <Card>
           <h2 className="mb-2 font-semibold text-slate-900">数据口径</h2>
           <p className="text-sm leading-relaxed text-slate-500">成交额只计已完成订单；担保户余额取自复式账本，在担保订单金额取自订单表，两条独立查询应当相等，不等时卡片变红；退款金额只计已退款订单。趋势按订单的创建日与完成日归日，没有订单的日子显示 0。所有数字均由数据库聚合查询直接给出，没有应用层估算。</p>
