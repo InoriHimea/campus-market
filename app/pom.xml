@@ -85,6 +85,14 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <!-- Each cached Spring context owns a PostgreSQL connection pool. Keep one
+               context between classes so clock-specific configurations cannot retain
+               several 30-connection pools throughout the integration suite. -->
+          <systemPropertyVariables>
+            <spring.test.context.cache.maxSize>1</spring.test.context.cache.maxSize>
+          </systemPropertyVariables>
+        </configuration>
       </plugin>
     </plugins>
   </build>

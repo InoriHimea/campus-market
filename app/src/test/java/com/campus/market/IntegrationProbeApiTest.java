@@ -59,7 +59,7 @@ class IntegrationProbeApiTest extends AbstractIntegrationTest {
 
         JsonNode node = json.readTree(body);
         for (JsonNode a : node.get("adapters")) {
-            assertThat(a.get("implementation").asText()).isEqualTo("simulated");
+            assertThat(a.get("implementation").asText()).isEqualTo(a.get("id").asText().equals("analytics") ? "database" : "simulated");
             assertThat(a.get("real").asText()).isEqualTo("not-implemented");
         }
         assertThat(node.get("note").asText()).contains("本地模拟实现");
@@ -142,7 +142,7 @@ class IntegrationProbeApiTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("探针：推送与埋点可写入并可读回，用于证明业务侧确实触发了这些能力")
+    @DisplayName("探针：推送可演练；埋点探针只读，不可伪造业务事件")
     void pushAndAnalyticsThroughHttp() throws Exception {
         AppUserDetails admin = admin("pushAdmin");
         mvc.perform(post("/api/admin/integration/push").with(csrf()).with(user(admin))
@@ -158,10 +158,11 @@ class IntegrationProbeApiTest extends AbstractIntegrationTest {
 
         mvc.perform(post("/api/admin/integration/analytics").with(csrf()).with(user(admin))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(Map.of("event", "item.view",
-                                "attributes", Map.of("itemId", "9")))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.counts['item.view']").value(1));
+                        .content(json.writeValueAsString(Map.of("event", "order.created",
+                                "attributes", Map.of("itemId", "9", "orderId", "1")))))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/integration/analytics").with(user(admin)))
+                .andExpect(status().isOk()).andExpect(content().json("{}"));
     }
 
     @Test

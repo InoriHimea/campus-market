@@ -4,10 +4,10 @@ import com.campus.market.integration.AnalyticsRecorder;
 import com.campus.market.integration.CampusIdentityVerifier;
 import com.campus.market.integration.ContentReviewer;
 import com.campus.market.integration.ImageProcessor;
-import com.campus.market.integration.ReviewRules;
 import com.campus.market.integration.MessagePusher;
 import com.campus.market.integration.Simulated;
 import com.campus.market.integration.VerificationCodeSender;
+import com.campus.market.service.ModerationService;
 import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.*;
@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.*;
  * 二是答辩时可以现场演示"这些第三方能力是怎么被抽象出来的、模拟与真实差在哪里"。
  *
  * <p>为什么放在 /api/admin 下：这些都是运营/研发侧的工具，普通用户不该调用；
- * SecurityConfig 已把它归入 ROLE_ADMIN。所有响应都带 {@code simulated} 与说明，避免被误当成真实第三方结果。
+ * SecurityConfig 要求动态 INTEGRATION 权限。状态区分本地数据库埋点和模拟第三方能力。
  */
 @RestController
 @RequestMapping("/api/admin/integration")
@@ -30,37 +30,39 @@ public class IntegrationProbeController {
     private final ImageProcessor images;
     private final MessagePusher pusher;
     private final AnalyticsRecorder analytics;
+    private final ModerationService moderation;
 
     public IntegrationProbeController(CampusIdentityVerifier identity, VerificationCodeSender codes,
                                       ContentReviewer reviewer, ImageProcessor images, MessagePusher pusher,
-                                      AnalyticsRecorder analytics) {
+                                      AnalyticsRecorder analytics, ModerationService moderation) {
         this.identity = identity;
         this.codes = codes;
         this.reviewer = reviewer;
         this.images = images;
         this.pusher = pusher;
         this.analytics = analytics;
+        this.moderation = moderation;
     }
 
     /** 外部接口清单与当前实现状态。真实实现的接入状态如实写成 not-implemented。 */
     @GetMapping("/status")
     public Map<String, Object> status() {
         return Map.of(
-                "note", Simulated.NOTE,
+                "note", "第三方能力为本地模拟实现；埋点为本地数据库实现，未接入外部分析平台",
                 "adapters", List.of(
                         adapter("campus-identity", "校园身份校验（邮箱域名 / 学号）"),
                         adapter("verification-code", "验证码下发与校验（邮箱 / 短信）"),
-                        adapter("content-review", "内容预审（敏感词、外链、图片）"),
+                        adapter("content-review", "内容预审（数据库敏感词规则、图片待人工）"),
                         adapter("image-process", "图片处理（压缩、去 EXIF、水印）"),
                         adapter("realtime-push", "即时消息推送"),
-                        adapter("analytics", "行为埋点")),
+                        Map.of("id", "analytics", "purpose", "行为埋点", "implementation", "database", "real", "not-implemented")),
                 "realImplementations", List.of(),
                 "limitations", List.of(
                         "不发送任何邮件或短信；验证码由收件人与用途确定性派生并直接返回",
                         "图片内容识别未实现，一律转人工，不返回通过",
                         "图片只按文件头识别格式与尺寸，不压缩、不去 EXIF、不加水印",
                         "即时消息不建长连接，只记入内存，进程重启即丢",
-                        "埋点不持久化、不回传用户输入原文"));
+                        "埋点持久化于本地数据库，仅允许商品/订单结构化编号；未接入外部分析平台"));
     }
 
     private static Map<String, String> adapter(String id, String purpose) {
@@ -136,20 +138,12 @@ public class IntegrationProbeController {
         return pusher.history(topic);
     }
 
-    /** 埋点计数（内存），用来验证某处确实打过点。 */
+    /** 本地数据库事件计数；探针只读，不能伪造订单或支付事件。 */
     @GetMapping("/analytics")
     public Map<String, Long> analyticsCounts() {
         return analytics.counts();
     }
 
-    /** 记录一条埋点，便于在没有对应功能时也能验证计数器是否工作。 */
-    @PostMapping("/analytics")
-    public Map<String, Object> record(@RequestBody AnalyticsRequest r) {
-        analytics.record(r.event(), r.attributes() == null ? Map.of() : r.attributes());
-        return Map.of("event", r.event(), "counts", analytics.counts());
-    }
-
-    public record AnalyticsRequest(String event, Map<String, String> attributes) {}
 
     /** 演示"未实现即拒绝"：模拟实现明确不提供的能力。 */
     @GetMapping("/unsupported")
@@ -159,16 +153,20 @@ public class IntegrationProbeController {
                 "reason", "需要真实模型与凭据，本系统未实现；接口直接声明不支持，而不是返回空结果假装成功。");
     }
 
-    /** 预审规则清单，便于论文与后台对照。词表是构造的示例值，不是任何真实词库。 */
+    /** 当前启用的数据库规则；不存在独立的外链或二维码内置特征表。 */
     @GetMapping("/review/rules")
     public Map<String, Object> reviewRules() {
+        var rules = moderation.words().stream().filter(word -> word.isEnabled()).toList();
         Map<String, Object> out = new java.util.LinkedHashMap<>();
-        out.put("blockWords", ReviewRules.blockWords());
-        out.put("reviewWords", ReviewRules.reviewWords());
-        out.put("linkMarkers", ReviewRules.linkMarkers());
-        out.put("qrMarkers", ReviewRules.qrMarkers());
+        out.put("blockWords", rules.stream().filter(word -> "BLOCK".equals(word.getStrategy()))
+                .map(word -> word.getWord()).toList());
+        out.put("reviewWords", rules.stream().filter(word -> "REVIEW".equals(word.getStrategy()))
+                .map(word -> word.getWord()).toList());
+        out.put("linkMarkers", List.of());
+        out.put("qrMarkers", List.of());
         out.put("imageReview", "未实现：图片一律转人工，不返回通过");
-        out.put("note", Simulated.NOTE);
+        out.put("note", Simulated.NOTE + " 文本规则来自数据库当前启用的敏感词：BLOCK 拦截、REVIEW 转人工。"
+                + " linkMarkers 和 qrMarkers 为空：不内置外链或二维码特征；需要时由管理员作为敏感词配置。");
         return out;
     }
 }

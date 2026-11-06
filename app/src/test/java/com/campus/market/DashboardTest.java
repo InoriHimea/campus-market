@@ -63,7 +63,8 @@ class DashboardTest extends AbstractIntegrationTest {
             if (i % 2 == 0) { orderService.pay(buyer.getId(), o.getId()); }
             if (i == 0) { orderService.confirm(buyer.getId(), o.getId()); }
         }
-        DashboardService.Dashboard d = dashboard.load();
+        DashboardService.Dashboard d = dashboard.load(null);
+        assertThat(d.recentAudits()).isEmpty();
 
         for (var e : d.orderStatus().entrySet()) {
             assertThat(jdbc.queryForObject("select count(*) from orders where status = ?", Long.class, e.getKey())).isEqualTo(e.getValue());

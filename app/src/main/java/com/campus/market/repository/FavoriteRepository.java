@@ -13,4 +13,8 @@ public interface FavoriteRepository extends JpaRepository<Favorite, Long> {
     List<Favorite> findByUserIdOrderByCreatedAtDesc(Long userId);
 
     long countByItemId(Long itemId);
+
+    @org.springframework.data.jpa.repository.Query("select f.user.id from Favorite f where f.item.id = :itemId and f.user.id <> :sellerId")
+    List<Long> findWatcherIds(@org.springframework.data.repository.query.Param("itemId") Long itemId,
+                              @org.springframework.data.repository.query.Param("sellerId") Long sellerId);
 }

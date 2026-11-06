@@ -7,13 +7,18 @@ import { useSession } from "@/components/session";
 import { Button } from "@/components/ui";
 import { Logo } from "@/components/Logo";
 import { WidthToggle, containerCls, useWidth } from "@/components/layout-pref";
+import { api } from "@/lib/api";
 
 const links = [
   { href: "/", text: "逛一逛" },
   { href: "/sell", text: "发布闲置", auth: true },
   { href: "/my/items", text: "我的发布", auth: true },
   { href: "/my/orders", text: "我的订单", auth: true },
+  { href: "/my/offers", text: "议价", auth: true },
+  { href: "/messages", text: "私信", auth: true },
   { href: "/my/favorites", text: "收藏", auth: true },
+  { href: "/notifications", text: "通知", auth: true },
+  { href: "/my/reports", text: "举报申诉", auth: true },
 ];
 
 export function ShopNav() {
@@ -22,6 +27,19 @@ export function ShopNav() {
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    if (!me) { setUnread(0); return; }
+    let active = true;
+    let timer: number;
+    async function poll() {
+      try { const count = await api.get<number>("/api/conversations/unread-count"); if (active) setUnread(count); }
+      catch { /* Keep the last known badge while offline. */ }
+      finally { if (active) timer = window.setTimeout(poll, 5000); }
+    }
+    poll();
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [me?.id, path]);
 
   // 路由变化后收起移动端菜单，否则点链接跳转后菜单仍然盖在页面上
   useEffect(() => setOpen(false), [path]);
@@ -42,11 +60,11 @@ export function ShopNav() {
         <Link href="/" className="shrink-0 text-slate-900">
           <Logo />
         </Link>
-        <nav className="hidden gap-1 md:flex">
+        <nav className="hidden gap-1 xl:flex">
           {visible.map((l) => (
             <Link key={l.href} href={l.href}
               className={`rounded-lg px-3 py-1.5 text-sm transition ${path === l.href ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-600 hover:bg-slate-100"}`}>
-              {l.text}
+              {l.text}{l.href === "/messages" && unread > 0 && <span className="ml-1 rounded-full bg-rose-600 px-1.5 text-xs text-white" aria-label={`${unread} 条未读私信`}>{unread}</span>}
             </Link>
           ))}
           {me?.role === "ADMIN" && (
@@ -57,7 +75,12 @@ export function ShopNav() {
           <WidthToggle className="hidden sm:flex" />
           {ready && me && (
             <>
-              <span className="hidden text-sm text-slate-500 lg:inline">你好，{me.nickname}</span>
+              <Link href={`/users/${me.id}`} className="text-xs text-indigo-700">我的信用</Link>
+              <Link href="/verify" className="hidden text-sm text-slate-500 hover:text-slate-700 lg:inline" title="校园认证与卖家资格状态">
+                {me.campusVerified
+                  ? <span className="text-emerald-700">已认证{me.sellerStatus === "APPROVED" ? "卖家" : ""}</span>
+                  : <span className="text-amber-700">未认证</span>}
+              </Link>
               <Button variant="secondary" size="sm" onClick={out}>退出</Button>
             </>
           )}
@@ -67,7 +90,7 @@ export function ShopNav() {
               <Link href="/register" className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500">注册</Link>
             </>
           )}
-          <button className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden" aria-label="菜单" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <button className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 xl:hidden" aria-label="菜单" aria-expanded={open} onClick={() => setOpen(!open)}>
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8">
               {open
                 ? <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
@@ -77,13 +100,13 @@ export function ShopNav() {
         </div>
       </div>
       {open && (
-        <nav className="border-t border-slate-200/70 bg-white px-4 py-2.5 md:hidden">
+        <nav className="border-t border-slate-200/70 bg-white px-4 py-2.5 xl:hidden">
           <div className="flex flex-col gap-0.5">
             {!ready && <span className="px-3 py-2.5 text-sm text-slate-400">加载中…</span>}
             {visible.map((l) => (
               <Link key={l.href} href={l.href}
                 className={`rounded-lg px-3 py-2.5 text-sm ${path === l.href ? "bg-indigo-50 font-medium text-indigo-700" : "text-slate-700 hover:bg-slate-100"}`}>
-                {l.text}
+                {l.text}{l.href === "/messages" && unread > 0 && <span className="ml-1 rounded-full bg-rose-600 px-1.5 text-xs text-white" aria-label={`${unread} 条未读私信`}>{unread}</span>}
               </Link>
             ))}
             {me?.role === "ADMIN" && (

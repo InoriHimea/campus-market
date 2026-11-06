@@ -5,11 +5,14 @@ import { useCallback, useEffect, useState } from "react";
 import { api, img, money, when, type ItemCard, type Page } from "@/lib/api";
 import { Button, Card, Empty, inputCls, Pager, Skeleton, useAction } from "@/components/ui";
 
+interface BatchResult { ok: number; failed: { id: number; reason: string }[]; succeeded: number[] }
 export default function ReviewPage() {
   const { busy, run } = useAction();
   const [page, setPage] = useState(0);
   const [data, setData] = useState<Page<ItemCard> | null>(null);
   const [rejecting, setRejecting] = useState<{ id: number; reason: string } | null>(null);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [result, setResult] = useState<BatchResult | null>(null);
 
   const load = useCallback(() => api.get<Page<ItemCard>>(`/api/admin/items/pending?page=${page}`).then(setData), [page]);
   useEffect(() => { load(); }, [load]);
@@ -20,13 +23,19 @@ export default function ReviewPage() {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold text-slate-900">商品审核</h1>
+      <Card className="space-y-3">
+        <p className="text-sm">已选择 {selected.length}/50 件（可跨页选择）。逐件提交，失败不会撤销已通过的商品。</p>
+        <div className="flex flex-wrap gap-2"><Button disabled={busy || selected.length === 0} onClick={() => run(async () => { const response = await api.post<BatchResult>("/api/admin/items/batch-approve", { ids: selected }); setResult(response); setSelected([]); await load(); }, "批量审核已完成，请查看逐项结果")}>批量通过</Button><Button variant="secondary" disabled={busy || selected.length === 0} onClick={() => setSelected([])}>清空选择</Button></div>
+      </Card>
+      {result && <Card className="space-y-2" ><h2 className="font-semibold" role="status">批量结果：成功 {result.ok} 件，失败 {result.failed.length} 件</h2><ul className="space-y-1 break-words text-sm">{result.succeeded.map((id) => <li key={id}>#{id}：审核通过</li>)}{result.failed.map((failure) => <li key={failure.id} className="text-rose-700">#{failure.id}：{failure.reason}</li>)}</ul></Card>}
       {!data && <Skeleton className="h-48" />}
       {data && data.content.length === 0 && <Empty title="没有待审核的商品" hint="新发布的商品会出现在这里" />}
       {data?.content.map((it) => {
         const src = img(it.cover);
         return (
           <Card key={it.id} className="space-y-3">
-            <div className="flex gap-4">
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" aria-label={`选择商品 ${it.id}`} checked={selected.includes(it.id)} disabled={busy || (!selected.includes(it.id) && selected.length >= 50)} onChange={(e) => setSelected((ids) => e.target.checked ? [...ids, it.id] : ids.filter((id) => id !== it.id))} />选择 #{it.id}</label>
+            <div className="flex flex-wrap gap-4">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {src ? <img src={src} alt="" className="h-24 w-32 shrink-0 rounded-lg object-cover" /> : null}
               <div className="min-w-0 flex-1">

@@ -17,9 +17,4 @@ final class CurrentUser {
         AppUserDetails p = get();
         return p == null ? null : p.getId();
     }
-
-    static boolean isAdmin() {
-        AppUserDetails p = get();
-        return p != null && p.getAuthorities().stream().anyMatch(x -> x.getAuthority().equals("ROLE_ADMIN"));
-    }
 }

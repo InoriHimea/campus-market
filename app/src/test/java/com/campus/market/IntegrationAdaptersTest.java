@@ -3,12 +3,10 @@ package com.campus.market;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.campus.market.integration.AnalyticsRecorder;
 import com.campus.market.integration.CampusIdentityVerifier;
 import com.campus.market.integration.ContentReviewer;
 import com.campus.market.integration.ImageProcessor;
 import com.campus.market.integration.MessagePusher;
-import com.campus.market.integration.ReviewRules;
 import com.campus.market.integration.SimulatedAdapters;
 import com.campus.market.integration.VerificationCodeSender;
 import java.time.Clock;
@@ -30,6 +28,11 @@ import org.junit.jupiter.api.Test;
 class IntegrationAdaptersTest {
 
     private static final Clock FIXED = Clock.fixed(Instant.parse("2026-11-05T02:00:00Z"), ZoneOffset.UTC);
+    private static final List<ContentReviewer.Rule> REVIEW_RULES = List.of(
+            new ContentReviewer.Rule("代考", ContentReviewer.Risk.HIGH),
+            new ContentReviewer.Rule("走私", ContentReviewer.Risk.MEDIUM),
+            new ContentReviewer.Rule("扫码", ContentReviewer.Risk.MEDIUM),
+            new ContentReviewer.Rule("https://", ContentReviewer.Risk.HIGH));
 
     // ---- 校园身份校验 ----
 
@@ -128,9 +131,9 @@ class IntegrationAdaptersTest {
     // ---- 内容预审 ----
 
     @Test
-    @DisplayName("预审文本：干净文本放行；命中示例拦截词判 HIGH 且需人工；外链判 HIGH；码表与结论可复算")
+    @DisplayName("预审文本：显式规则决定风险；命中词和片段可复算")
     void reviewTextVerdicts() {
-        ContentReviewer r = SimulatedAdapters.contentReviewer();
+        ContentReviewer r = SimulatedAdapters.contentReviewer(REVIEW_RULES);
 
         var clean = r.reviewText("九成新，宿舍自提，图书馆门口当面交易");
         assertThat(clean.verdict()).isEqualTo(ContentReviewer.Risk.LOW);
@@ -138,7 +141,7 @@ class IntegrationAdaptersTest {
         assertThat(clean.hits()).isEmpty();
         assertThat(clean.simulated()).isTrue();
 
-        String word = ReviewRules.BLOCK_WORDS.get(0);
+        String word = "代考";
         var blocked = r.reviewText("可以" + word + "，价格好谈");
         assertThat(blocked.verdict()).isEqualTo(ContentReviewer.Risk.HIGH);
         assertThat(blocked.reviewable()).isTrue();
@@ -146,13 +149,13 @@ class IntegrationAdaptersTest {
 
         var link = r.reviewText("详情见 https://example.com/x");
         assertThat(link.verdict()).isEqualTo(ContentReviewer.Risk.HIGH);
-        assertThat(link.hits()).anyMatch(h -> h.rule().startsWith("外链特征:"));
+        assertThat(link.hits()).anyMatch(h -> h.rule().equals("https://") && h.excerpt().contains("https://"));
     }
 
     @Test
     @DisplayName("预审文本：结论与命中明细一致（有 HIGH 必 HIGH，否则有 MEDIUM 则 MEDIUM），且命中都是词表里的词")
     void reviewVerdictIsRecomputableFromHits() {
-        ContentReviewer r = SimulatedAdapters.contentReviewer();
+        ContentReviewer r = SimulatedAdapters.contentReviewer(REVIEW_RULES);
         List<String> samples = List.of(
                 "普通描述", "走私手表", "扫码加好友", "走私并扫码", "代考服务", "全新未拆封");
 
@@ -163,13 +166,14 @@ class IntegrationAdaptersTest {
             var expected = high ? ContentReviewer.Risk.HIGH : medium ? ContentReviewer.Risk.MEDIUM : ContentReviewer.Risk.LOW;
             assertThat(res.verdict()).as("样本：" + s).isEqualTo(expected);
             assertThat(res.reviewable()).as("样本：" + s).isEqualTo(high || medium);
+            assertThat(res.hits()).allMatch(h -> REVIEW_RULES.contains(new ContentReviewer.Rule(h.rule(), h.risk())));
         }
     }
 
     @Test
     @DisplayName("敏感词比较按字面量：正则元字符不会当成模式执行")
     void reviewTreatsInputLiterally() {
-        ContentReviewer r = SimulatedAdapters.contentReviewer();
+        ContentReviewer r = SimulatedAdapters.contentReviewer(REVIEW_RULES);
         // 若把输入当正则，".*" 会匹配任何词表项；这里必须判为干净
         assertThat(r.reviewText(".*").verdict()).isEqualTo(ContentReviewer.Risk.LOW);
         assertThat(r.reviewText("(代考|走私)?).*").verdict())
@@ -179,11 +183,35 @@ class IntegrationAdaptersTest {
     @Test
     @DisplayName("预审图片：明确返回 UNKNOWN 与转人工，不返回通过（不假装有识别能力）")
     void reviewImageNeverPretends() {
-        ContentReviewer r = SimulatedAdapters.contentReviewer();
+        ContentReviewer r = SimulatedAdapters.contentReviewer(List.of());
         var res = r.reviewImage(new byte[]{1, 2, 3}, "image/png");
         assertThat(res.verdict()).isEqualTo(ContentReviewer.Risk.UNKNOWN);
         assertThat(res.reviewable()).isTrue();
         assertThat(res.note()).contains("未实现");
+    }
+
+    @Test
+    @DisplayName("空规则不隐含敏感词、外链或二维码规则；空白和 null 文本放行")
+    void emptyRulesHaveNoHiddenMarkers() {
+        ContentReviewer r = SimulatedAdapters.contentReviewer(List.of());
+        assertThat(r.reviewText("代考 走私 https://example.com 加微信 扫码 二维码").hits()).isEmpty();
+        assertThat(r.reviewText("代考 走私 https://example.com 加微信 扫码 二维码").verdict())
+                .isEqualTo(ContentReviewer.Risk.LOW);
+        assertThat(r.reviewText(null).reviewable()).isFalse();
+        assertThat(r.reviewText("  ").hits()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("规则词按字面量且忽略大小写匹配，证据保留原词与原文")
+    void explicitRulesAreLiteralAndCaseInsensitive() {
+        ContentReviewer r = SimulatedAdapters.contentReviewer(List.of(
+                new ContentReviewer.Rule("A.*B", ContentReviewer.Risk.MEDIUM)));
+        assertThat(r.reviewText("AxyzB").hits()).isEmpty();
+        var result = r.reviewText("出售 a.*b 商品");
+        assertThat(result.verdict()).isEqualTo(ContentReviewer.Risk.MEDIUM);
+        assertThat(result.reviewable()).isTrue();
+        assertThat(result.hits()).containsExactly(
+                new ContentReviewer.Hit("A.*B", "出售 a.*b 商品", ContentReviewer.Risk.MEDIUM));
     }
 
     // ---- 图片处理 ----
@@ -249,41 +277,12 @@ class IntegrationAdaptersTest {
         assertThat(h.get(0).payload()).isEqualTo("m5");
     }
 
-    @Test
-    @DisplayName("模拟埋点：按事件计数与分属性统计；拒绝超长属性值，避免埋点变成第二条自由文本通道")
-    void analyticsCountsAndRejectsLongAttributes() {
-        AnalyticsRecorder a = SimulatedAdapters.analytics();
-        a.record("item.view", Map.of("itemId", "9", "from", "home"));
-        a.record("item.view", Map.of("itemId", "9", "from", "search"));
-        a.record("item.view", Map.of("itemId", "8", "from", "home"));
-        a.record("order.created", Map.of("itemId", "9"));
-
-        assertThat(a.counts()).containsEntry("item.view", 3L).containsEntry("order.created", 1L);
-        var breakdown = a.breakdown("item.view").get("item.view");
-        assertThat(breakdown).containsEntry("itemId=9", 2L).containsEntry("from=home", 2L);
-        assertThat(a.breakdown("nothing")).isEmpty();
-
-        assertThatThrownBy(() -> a.record("x", Map.of("note", "很长".repeat(40))))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    @DisplayName("埋点不保留用户输入原文：只存 键=值 的短标记，且超长值被拒绝")
-    void analyticsNeverStoresFreeText() {
-        AnalyticsRecorder a = SimulatedAdapters.analytics();
-        String ok = "很短的属性";
-        a.record("probe", Map.of("k", ok));
-        assertThat(a.breakdown("probe").get("probe")).containsKey("k=" + ok);
-        // 任何超过上限的内容都进不来，所以不会出现长篇正文
-        assertThatThrownBy(() -> a.record("probe", Map.of("k", "x".repeat(200))))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
 
     @Test
     @DisplayName("模拟实现不依赖框架：返回结果里都带 simulated 标记，便于调用方区分真假")
     void everyAdapterMarksItselfAsSimulated() {
         assertThat(SimulatedAdapters.identity().checkEmail("a@campus.edu.cn").simulated()).isTrue();
-        assertThat(SimulatedAdapters.contentReviewer().reviewText("x").simulated()).isTrue();
+        assertThat(SimulatedAdapters.contentReviewer(List.of()).reviewText("x").simulated()).isTrue();
         assertThat(SimulatedAdapters.imageProcessor().inspect(new byte[0]).processed()).isFalse();
         assertThat(SimulatedAdapters.verificationCodes(FIXED, Duration.ofSeconds(30))
                 .send(VerificationCodeSender.Channel.EMAIL, "a@b.c", "REGISTER").simulated()).isTrue();

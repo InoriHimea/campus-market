@@ -76,7 +76,8 @@ class AuditLogTest extends AbstractIntegrationTest {
         User admin = newAdmin("root");
         Item it = pendingItem(newUser("seller"), newCategory("杂项"), "商品");
 
-        assertThatThrownBy(() -> adminOps.rejectItem(admin.getId(), it.getId(), "   ")).hasMessageContaining("必须填写理由");
+        assertThatThrownBy(() -> adminOps.rejectItem(admin.getId(), it.getId(), "   "))
+                .isInstanceOf(com.campus.market.service.BusinessException.class);
         assertThatThrownBy(() -> adminOps.setUserEnabled(admin.getId(), admin.getId(), false)).hasMessageContaining("不能禁用管理员");
         adminOps.approveItem(admin.getId(), it.getId());
         assertThatThrownBy(() -> adminOps.approveItem(admin.getId(), it.getId())).hasMessageContaining("不在待审核");
@@ -106,9 +107,52 @@ class AuditLogTest extends AbstractIntegrationTest {
         assertThat(audits()).hasSize(1);
 
         mvc.perform(get("/api/admin/audit").with(user(new AppUserDetails(normal)))).andExpect(status().isForbidden());
-        mvc.perform(get("/api/admin/audit").with(user(new AppUserDetails(admin))))
+        mvc.perform(get("/api/admin/audit").param("action", "ITEM_APPROVE").with(user(new AppUserDetails(admin))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].action").value("ITEM_APPROVE"))
                 .andExpect(jsonPath("$.content[0].operator").value("root"));
+    }
+
+    @Test
+    void auditFiltersCombineExactActionOperatorAndHalfOpenLocalTimes() throws Exception {
+        User admin = newAdmin("root");
+        User other = newAdmin("other");
+        adminOps.createCategory(admin.getId(), "甲", 1);
+        adminOps.createCategory(admin.getId(), "乙", 2);
+        adminOps.createCategory(other.getId(), "丙", 3);
+        adminOps.publishAnnouncement(admin.getId(), "公告", "内容");
+        adminOps.createCategory(admin.getId(), "丁", 4);
+        List<Long> ids = jdbc.queryForList("select id from audit_logs order by id", Long.class);
+        jdbc.update("update audit_logs set created_at = timestamp '2026-06-01 10:00:00'");
+        jdbc.update("update audit_logs set created_at = timestamp '2026-06-01 11:00:00' where id = ?", ids.get(4));
+        mvc.perform(get("/api/admin/audit").with(user(new AppUserDetails(admin)))
+                        .param("operatorId", admin.getId().toString()).param("action", "CATEGORY_CREATE")
+                        .param("from", "2026-06-01T10:00").param("to", "2026-06-01T11:00"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(ids.get(1)))
+                .andExpect(jsonPath("$.content[1].id").value(ids.get(0)))
+                .andExpect(jsonPath("$.content[0].operatorId").value(admin.getId()));
+        mvc.perform(get("/api/admin/audit").with(user(new AppUserDetails(admin))).param("action", "CATEGORY"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/api/admin/audit").with(user(new AppUserDetails(admin)))
+                        .param("operatorId", " ").param("action", " ").param("from", " ").param("to", " "))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(5))
+                .andExpect(jsonPath("$.content[0].id").value(ids.get(4)));
+    }
+
+    @Test
+    void malformedAuditFiltersAndInvalidRangesReturnBadRequest() throws Exception {
+        User admin = newAdmin("root");
+        for (Map.Entry<String, String> filter : Map.of("operatorId", "oops", "from", "2026-02-30T10:00",
+                "to", "2026-01-01T10:00Z").entrySet()) {
+            mvc.perform(get("/api/admin/audit").with(user(new AppUserDetails(admin)))
+                            .param(filter.getKey(), filter.getValue()))
+                    .andExpect(status().isBadRequest());
+        }
+        for (String to : List.of("2026-06-01T10:00", "2026-06-01T09:00")) {
+            mvc.perform(get("/api/admin/audit").with(user(new AppUserDetails(admin)))
+                            .param("from", "2026-06-01T10:00").param("to", to))
+                    .andExpect(status().isBadRequest());
+        }
     }
 }

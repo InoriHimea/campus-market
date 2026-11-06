@@ -38,6 +38,12 @@ public class SellerApiController {
         private Long categoryId;
         @NotNull(message = "请选择成色")
         private ItemCondition condition;
+        private boolean draft;
+        private boolean negotiable;
+        public boolean isDraft() { return draft; }
+        public void setDraft(boolean value) { draft = value; }
+        public boolean isNegotiable() { return negotiable; }
+        public void setNegotiable(boolean value) { negotiable = value; }
 
         public String getTitle() { return title; }
         public void setTitle(String v) { this.title = v; }
@@ -62,7 +68,7 @@ public class SellerApiController {
     public Dtos.ItemCard publish(@Valid @ModelAttribute ItemForm f,
                                  @RequestParam(name = "images", required = false) List<MultipartFile> images) {
         Item it = itemService.publish(CurrentUser.idOrNull(), f.getTitle(), f.getDescription(), f.getPrice(),
-                f.getCategoryId(), f.getCondition(), images);
+                f.getCategoryId(), f.getCondition(), images, f.isDraft(), f.isNegotiable());
         return Dtos.ItemCard.of(it);
     }
 
@@ -70,13 +76,30 @@ public class SellerApiController {
     public Dtos.ItemCard edit(@PathVariable Long id, @Valid @ModelAttribute ItemForm f,
                               @RequestParam(name = "images", required = false) List<MultipartFile> images) {
         Item it = itemService.edit(CurrentUser.idOrNull(), id, f.getTitle(), f.getDescription(), f.getPrice(),
-                f.getCategoryId(), f.getCondition(), images);
+                f.getCategoryId(), f.getCondition(), images, f.isDraft(), f.isNegotiable());
         return Dtos.ItemCard.of(it);
     }
 
     @PostMapping("/items/{id:\\d+}/off-shelf")
     public void offShelf(@PathVariable Long id) {
         itemService.offShelf(CurrentUser.idOrNull(), id);
+    }
+
+    @PostMapping("/items/{id:\\d+}/publish")
+    public Dtos.ItemCard publishDraft(@PathVariable Long id) {
+        return Dtos.ItemCard.of(itemService.publishDraft(CurrentUser.idOrNull(), id));
+    }
+
+    @PostMapping("/items/{id:\\d+}/refresh")
+    public Dtos.ItemCard refresh(@PathVariable Long id) {
+        return Dtos.ItemCard.of(itemService.refresh(CurrentUser.idOrNull(), id));
+    }
+
+    public record PriceRequest(@NotNull @DecimalMin("0.01") @DecimalMax("99999999.99") BigDecimal price) {}
+
+    @PostMapping("/items/{id:\\d+}/price")
+    public Dtos.ItemCard price(@PathVariable Long id, @Valid @RequestBody PriceRequest request) {
+        return Dtos.ItemCard.of(itemService.changePrice(CurrentUser.idOrNull(), id, request.price()));
     }
 
     @GetMapping("/my/items")

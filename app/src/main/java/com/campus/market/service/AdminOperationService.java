@@ -1,11 +1,14 @@
 package com.campus.market.service;
 
 import com.campus.market.domain.AuditLog;
+import com.campus.market.domain.AdminRole;
 import com.campus.market.domain.Item;
+import com.campus.market.domain.SellerApplication;
 import com.campus.market.domain.User;
 import com.campus.market.repository.AuditLogRepository;
 import com.campus.market.repository.ItemRepository;
 import com.campus.market.repository.UserRepository;
+import java.time.LocalDateTime;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -27,18 +30,21 @@ public class AdminOperationService {
     private final CategoryService categoryService;
     private final AdminService adminService;
     private final MeetupService meetupService;
+    private final SellerApplicationService sellerApplications;
     private final ItemRepository items;
     private final UserRepository users;
     private final AuditLogRepository audits;
 
     public AdminOperationService(ItemService itemService, UserService userService, CategoryService categoryService,
-                                 AdminService adminService, MeetupService meetupService, ItemRepository items,
+                                 AdminService adminService, MeetupService meetupService,
+                                 SellerApplicationService sellerApplications, ItemRepository items,
                                  UserRepository users, AuditLogRepository audits) {
         this.itemService = itemService;
         this.userService = userService;
         this.categoryService = categoryService;
         this.adminService = adminService;
         this.meetupService = meetupService;
+        this.sellerApplications = sellerApplications;
         this.items = items;
         this.users = users;
         this.audits = audits;
@@ -58,6 +64,11 @@ public class AdminOperationService {
         userService.setEnabled(userId, enabled);
         record(operatorId, enabled ? "USER_ENABLE" : "USER_DISABLE", "USER", userId,
                 users.findById(userId).map(User::getUsername).orElse("?"));
+    }
+
+    public void setAdminRole(Long operatorId, Long userId, AdminRole adminRole) {
+        userService.setAdminRole(operatorId, userId, adminRole);
+        record(operatorId, "ADMIN_ROLE_CHANGE", "USER", userId, adminRole.name());
     }
 
     public void createCategory(Long operatorId, String name, int sortOrder) {
@@ -97,9 +108,44 @@ public class AdminOperationService {
         record(operatorId, enabled ? "MEETUP_ENABLE" : "MEETUP_DISABLE", "MEETUP", p.getId(), p.getName());
     }
 
+    // ---- 卖家资格审核（与审计同一事务）----
+
+    public void approveSeller(Long operatorId, Long applicationId) {
+        SellerApplication a = sellerApplications.approve(operatorId, applicationId);
+        record(operatorId, "SELLER_APPROVE", "USER", a.getUserId(),
+                "申请 " + applicationId + "：" + a.getRealName());
+    }
+
+    public void rejectSeller(Long operatorId, Long applicationId, String reason) {
+        SellerApplication a = sellerApplications.reject(operatorId, applicationId, reason);
+        record(operatorId, "SELLER_REJECT", "USER", a.getUserId(),
+                "申请 " + applicationId + "；理由：" + reason.trim());
+    }
+
     @Transactional(readOnly = true)
-    public Page<AuditLog> auditPage(int page) {
-        return audits.findAllByOrderByCreatedAtDescIdDesc(PageRequest.of(Math.max(page, 0), AUDIT_PAGE_SIZE));
+    public Page<AuditLog> auditPage(int page, String operatorId, String action, String from, String to) {
+        Long operator = blankToNull(operatorId) == null ? null : Long.valueOf(operatorId.trim());
+        LocalDateTime start = parseAuditTime(from);
+        LocalDateTime end = parseAuditTime(to);
+        if (start != null && end != null && !start.isBefore(end)) {
+            throw new IllegalArgumentException("开始时间必须早于结束时间");
+        }
+        return audits.search(operator, blankToNull(action), start, end,
+                PageRequest.of(Math.max(page, 0), AUDIT_PAGE_SIZE));
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private static LocalDateTime parseAuditTime(String value) {
+        // Audit timestamps and datetime-local inputs are both Asia/Shanghai wall-clock time.
+        if (blankToNull(value) == null) return null;
+        try {
+            return LocalDateTime.parse(value.trim());
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new IllegalArgumentException("审计时间格式不正确");
+        }
     }
 
     private void record(Long operatorId, String action, String targetType, Long targetId, String detail) {

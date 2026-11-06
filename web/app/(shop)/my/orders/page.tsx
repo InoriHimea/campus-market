@@ -6,6 +6,7 @@ import { api, img, money, when, type Order } from "@/lib/api";
 import { RequireLogin } from "@/components/RequireLogin";
 import { useSession } from "@/components/session";
 import { Button, Card, Confirm, Empty, inputCls, Skeleton, StatusBadge, useAction } from "@/components/ui";
+import { OrderAppointment } from "@/components/OrderAppointment";
 
 interface OrdersResp { tab: string; orders: Order[]; paymentTimeoutMinutes: number }
 type Pending = { kind: "cancel" | "confirm" | "refund" | "regen"; order: Order } | null;
@@ -62,9 +63,9 @@ function Orders() {
   const buy = tab === "buy";
   return (
     <>
-      <div className="mb-5 inline-flex rounded-xl bg-slate-100 p-1 text-sm">
+      <div role="tablist" aria-label="订单视角" className="mb-5 inline-flex rounded-xl bg-slate-100 p-1 text-sm">
         {(["buy", "sell"] as const).map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={`rounded-lg px-4 py-1.5 font-medium transition ${tab === t ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}>
+          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`rounded-lg px-4 py-1.5 font-medium transition ${tab === t ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}>
             {t === "buy" ? "我买到的" : "我卖出的"}
           </button>
         ))}
@@ -102,6 +103,7 @@ function Orders() {
                 </div>
               </div>
 
+              <OrderAppointment orderId={o.id} paid={paid} />
               {codes[o.id] && paid && (
                 <div className="flex flex-col gap-2 rounded-xl bg-emerald-50 px-4 py-3 ring-1 ring-emerald-200 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
@@ -113,6 +115,8 @@ function Orders() {
               )}
 
               <div className="flex flex-wrap items-center justify-end gap-2">
+                <Link href={`/users/${o.counterpartUserId}`} className="rounded-lg px-3 py-2 text-sm text-indigo-700">对方信用与公开评价</Link>
+                {o.status.code === "COMPLETED" && <Link href={`/orders/${o.id}/review`} className="rounded-lg px-3 py-2 text-sm text-indigo-700 ring-1 ring-indigo-200">交易评价与对方信用</Link>}
                 {buy && o.status.code === "PENDING_PAYMENT" && (
                   <>
                     <Button size="sm" disabled={busy} onClick={() => pay(o)}>模拟支付</Button>

@@ -2,6 +2,7 @@ package com.campus.market.integration;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 
 /**
  * 模拟实现的组装入口。刻意不依赖 Spring：本模块只有端口与模拟实现，装配（谁注入什么）由 app 层的配置类负责，
@@ -27,8 +28,8 @@ public final class SimulatedAdapters {
         return new SimulatedVerificationCodeSender(clock, ttl);
     }
 
-    public static ContentReviewer contentReviewer() {
-        return new SimulatedContentReviewer();
+    public static ContentReviewer contentReviewer(List<ContentReviewer.Rule> rules) {
+        return new SimulatedContentReviewer(rules);
     }
 
     public static ImageProcessor imageProcessor() {
@@ -39,7 +40,4 @@ public final class SimulatedAdapters {
         return new SimulatedMessagePusher(clock);
     }
 
-    public static AnalyticsRecorder analytics() {
-        return new SimulatedAnalyticsRecorder();
-    }
 }

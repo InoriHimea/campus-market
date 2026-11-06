@@ -1,0 +1,28 @@
+演示商品图片来源说明
+
+本目录的 11 张 PNG 为本项目此次制作的原创程序绘制物品插图，尺寸均为 1000 × 750。
+绘制工具：Python Pillow；作者标识：项目 AI 编程助手（本次补图任务）。
+图片未复制第三方照片、商品包装、品牌标志或教材封面；画面文字使用系统黑体字体渲染，未分发字体文件。
+每张图片内均明确标注“演示示意图 · 非实物照片”。这些图片只表现物品类别，不证明具体品牌、型号、成色、配件、电池情况等交易事实，不可作为实物验货凭据。
+
+优先检索了 Wikimedia Commons 等照片来源，但未取得与商品描述对应、可确认授权且可直接作为该商品配图的一整套照片。检索中出现的 MX Master 3S 不是条目中的 MX Master 3；零售站点球拍照片也没有可确认的复用授权。因此本批资源统一采用原创示意插图，没有下载、混入或引用第三方产品照片。
+参考检索入口（非所用素材来源）：
+https://commons.wikimedia.org/wiki/Category:Logitech_MX_Master_3S
+https://commons.wikimedia.org/wiki/Category:Badminton_racquets
+
+使用说明：本任务生成的原创绘图部分随项目使用、修改与分发，不附加署名要求；未引入第三方照片授权义务。商品标题出现的品牌及型号仍属于其各自权利人，不表示品牌方认可，也不表示插图精确复刻对应产品。
+
+资源映射（路径相对于 app/src/main/resources/）：
+高等数学（同济第七版）上下册 -> demo-images/calculus-books.png
+罗技 MX Master 3 无线鼠标 -> demo-images/wireless-mouse.png
+宿舍小型折叠电风扇 -> demo-images/folding-fan.png
+李宁羽毛球拍（含两个拍套） -> demo-images/badminton-racket.png
+二手 iPad 第九代 64G -> demo-images/tablet.png
+大学英语六级真题试卷合集 -> demo-images/english-exam-papers.png
+冬季加厚羽绒服 L 码 -> demo-images/down-jacket.png
+台灯（可调光，护眼） -> demo-images/desk-lamp.png
+篮球（斯伯丁 7 号） -> demo-images/basketball.png
+机械键盘 青轴 87 键 -> demo-images/mechanical-keyboard.png
+不明来源充电宝 -> demo-images/unbranded-power-bank.png
+
+DataSeeder 从 classpath 的 demo-images/ 读取 PNG 字节，经既有 ImageStorageService 写入上传目录；打包运行时不依赖网络、工作目录或运行时绘图字体。仅为空用户表执行的原有种子条件保持不变；已有数据库的图片需另行更新，不能通过清空数据触发种子。

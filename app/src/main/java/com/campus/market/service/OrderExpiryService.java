@@ -31,13 +31,15 @@ public class OrderExpiryService {
     private final ItemRepository items;
     private final AppProperties props;
     private final TransactionTemplate tx;
+    private final CreditService credit;
 
     public OrderExpiryService(OrderRepository orders, ItemRepository items, AppProperties props,
-                              TransactionTemplate tx) {
+                              TransactionTemplate tx, CreditService credit) {
         this.orders = orders;
         this.items = items;
         this.props = props;
         this.tx = tx;
+        this.credit = credit;
     }
 
     /** 定时入口。fixedDelay：上一轮结束后再等一个间隔，避免扫描重叠。 */
@@ -75,6 +77,8 @@ public class OrderExpiryService {
 
     /** 在调用方事务内取消单个到期订单。返回 false 表示订单已被买家付款/取消，无需处理。 */
     private boolean expireOne(Long orderId, LocalDateTime cutoff, LocalDateTime now) {
+        TradeOrder snapshot = orders.findById(orderId).orElseThrow();
+        credit.lockUsers(List.of(snapshot.getBuyer().getId(), snapshot.getSeller().getId()));
         if (orders.markExpired(orderId, cutoff, now) == 0) {
             return false;
         }

@@ -44,9 +44,9 @@ class MeetupVerifyRefundTest extends AbstractIntegrationTest {
         Long disabled = meetupService.listEnabled().get(0).getId();
         meetupService.setEnabled(disabled, false);
 
-        assertThatThrownBy(() -> orderService.place(b.getId(), item.getId(), null)).hasMessageContaining("请选择面交点");
-        assertThatThrownBy(() -> orderService.place(b.getId(), item.getId(), 99999L)).hasMessageContaining("面交点不存在");
-        assertThatThrownBy(() -> orderService.place(b.getId(), item.getId(), disabled)).hasMessageContaining("已停用");
+        assertThatThrownBy(() -> orderService.place(b.getId(), item.getId(), null, null)).hasMessageContaining("请选择面交点");
+        assertThatThrownBy(() -> orderService.place(b.getId(), item.getId(), 99999L, null)).hasMessageContaining("面交点不存在");
+        assertThatThrownBy(() -> orderService.place(b.getId(), item.getId(), disabled, null)).hasMessageContaining("已停用");
         assertThat(statusOf(item.getId())).isEqualTo(ItemStatus.ON_SALE);
         assertThat(orderRepo.count()).isZero();
     }
@@ -57,7 +57,7 @@ class MeetupVerifyRefundTest extends AbstractIntegrationTest {
         User s = newUser("seller"), b = newUser("buyer");
         Item item = onSaleItem(s, newCategory("杂项"), "书", "20");
         MeetupPoint p = meetupService.listEnabled().get(0);
-        TradeOrder o = orderService.place(b.getId(), item.getId(), p.getId());
+        TradeOrder o = orderService.place(b.getId(), item.getId(), p.getId(), null);
 
         meetupService.setEnabled(p.getId(), false);
 

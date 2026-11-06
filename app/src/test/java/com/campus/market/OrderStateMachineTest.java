@@ -141,7 +141,7 @@ class OrderStateMachineTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("交易中的商品不能被卖家下架或编辑")
     void lockedItemCannotBeOffShelved() {
-        User seller = newUser("seller");
+        User seller = approvedSeller("seller", newAdmin("boss"));
         User buyer = newUser("buyer");
         Category cat = newCategory("杂项");
         Item item = onSaleItem(seller, cat, "商品", "10");
@@ -149,7 +149,7 @@ class OrderStateMachineTest extends AbstractIntegrationTest {
 
         assertThatThrownBy(() -> itemService.offShelf(seller.getId(), item.getId())).hasMessageContaining("不能下架");
         assertThatThrownBy(() -> itemService.edit(seller.getId(), item.getId(), "x", "y", new BigDecimal("1"), cat.getId(),
-                ItemCondition.GOOD, java.util.List.of())).hasMessageContaining("不能编辑");
+                ItemCondition.GOOD, java.util.List.of(), false, false)).hasMessageContaining("不能编辑");
         assertThat(statusOf(item.getId())).isEqualTo(ItemStatus.LOCKED);
     }
 
@@ -194,7 +194,7 @@ class OrderStateMachineTest extends AbstractIntegrationTest {
         assertThatThrownBy(() -> socialService.reply(buyer.getId(), c.getId(), "自问自答")).hasMessageContaining("只有该商品的卖家");
         socialService.reply(seller.getId(), c.getId(), "在的");
         assertThatThrownBy(() -> socialService.reply(seller.getId(), c.getId(), "再回复")).hasMessageContaining("已回复");
-        assertThat(socialService.listComments(item.getId())).singleElement()
+        assertThat(socialService.listComments(item.getId(), buyer.getId())).singleElement()
                 .satisfies(x -> assertThat(x.getReply()).isEqualTo("在的"));
         assertThatThrownBy(() -> socialService.addComment(buyer.getId(), item.getId(), "   ")).hasMessageContaining("1-500");
     }

@@ -4,6 +4,9 @@ import com.campus.market.domain.*;
 import com.campus.market.repository.*;
 import jakarta.persistence.criteria.Predicate;
 import java.math.BigDecimal;
+import com.campus.market.config.AppProperties;
+import java.time.Clock;
+import java.time.ZoneId;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -24,7 +27,7 @@ public class ItemService {
     public static final int PAGE_SIZE = 8;
     /** 允许卖家编辑的状态；编辑后回到待审核。LOCKED/SOLD 有订单关联，不可编辑。 */
     private static final Set<ItemStatus> EDITABLE = EnumSet.of(
-            ItemStatus.PENDING, ItemStatus.ON_SALE, ItemStatus.REJECTED, ItemStatus.OFF_SHELF);
+            ItemStatus.DRAFT, ItemStatus.PENDING, ItemStatus.ON_SALE, ItemStatus.REJECTED, ItemStatus.OFF_SHELF);
     /** 公开可见(任何人可打开详情页)的状态。 */
     private static final Set<ItemStatus> PUBLIC = EnumSet.of(ItemStatus.ON_SALE, ItemStatus.LOCKED, ItemStatus.SOLD);
 
@@ -32,31 +35,57 @@ public class ItemService {
     private final UserRepository users;
     private final CategoryRepository categories;
     private final ImageStorageService storage;
+    private final AppProperties props;
+    private final Clock clock;
+    private final ItemPriceHistoryRepository prices;
+    private final ItemRefreshLogRepository refreshes;
+    private final FavoriteRepository favorites;
+    private final NotificationService notifications;
+    private final ModerationService moderation;
+    private final AdminPermissionService permissions;
 
     public ItemService(ItemRepository items, UserRepository users, CategoryRepository categories,
-                       ImageStorageService storage) {
+                       ImageStorageService storage, AppProperties props, Clock clock,
+                       ItemPriceHistoryRepository prices, ItemRefreshLogRepository refreshes,
+                       FavoriteRepository favorites, NotificationService notifications, ModerationService moderation,
+                       AdminPermissionService permissions) {
         this.items = items;
         this.users = users;
         this.categories = categories;
         this.storage = storage;
+        this.props = props;
+        this.clock = clock;
+        this.prices = prices;
+        this.refreshes = refreshes;
+        this.favorites = favorites;
+        this.notifications = notifications;
+        this.moderation = moderation;
+        this.permissions = permissions;
     }
 
-    /** 发布商品：保存后状态为 PENDING，等待管理员审核。图片 1-3 张。 */
+    /** 保存完整资料；仅草稿允许没有图片。 */
     public Item publish(Long sellerId, String title, String description, BigDecimal price, Long categoryId,
-                        ItemCondition condition, List<MultipartFile> files) {
+                        ItemCondition condition, List<MultipartFile> files, boolean draft, boolean negotiable) {
+        User seller = users.findById(sellerId).orElseThrow(() -> new BusinessException("用户不存在"));
+        requirePublishPermission(seller);
+        var review = moderation.checkText((title == null ? "" : title) + "\n" + (description == null ? "" : description));
         List<String> names = storage.storeAll(files);
         try {
-            if (names.isEmpty()) {
+            if (!draft && names.isEmpty()) {
                 throw new BusinessException("请至少上传 1 张商品图片");
             }
             Item item = new Item();
-            item.setSeller(users.findById(sellerId).orElseThrow(() -> new BusinessException("用户不存在")));
+            item.setSeller(seller);
             fill(item, title, description, price, categoryId, condition);
-            item.setStatus(ItemStatus.PENDING);
+            item.setOriginPrice(item.getPrice());
+            item.setNegotiable(negotiable);
+            item.setStatus(draft ? ItemStatus.DRAFT : ItemStatus.PENDING);
             for (int i = 0; i < names.size(); i++) {
                 item.getImages().add(new ItemImage(item, names.get(i), i));
             }
-            return items.save(item);
+            Item saved = items.saveAndFlush(item);
+            if (!draft) moderation.queueItem(saved, review);
+            return saved;
         } catch (RuntimeException e) {
             storage.deleteQuietly(names);
             throw e;
@@ -65,20 +94,28 @@ public class ItemService {
 
     /** 编辑商品(仅卖家本人)。成功后重新进入待审核；若上传了新图片则整体替换旧图片。 */
     public Item edit(Long sellerId, Long itemId, String title, String description, BigDecimal price,
-                     Long categoryId, ItemCondition condition, List<MultipartFile> files) {
-        Item item = getOwned(sellerId, itemId);
+                     Long categoryId, ItemCondition condition, List<MultipartFile> files, boolean draft, boolean negotiable) {
+        Item item = ownedLocked(sellerId, itemId);
+        // 编辑会重新进入待审核队列，等同于一次发布；被取消资格的卖家不能借此把商品重新推上去。
+        requirePublishPermission(item.getSeller());
         if (!EDITABLE.contains(item.getStatus())) {
             throw new BusinessException("当前状态的商品不能编辑");
         }
-        // 先做条件更新占住状态，防止编辑与并发下单交错：商品若已被锁定则更新 0 行
-        if (items.transition(itemId, item.getStatus(), ItemStatus.PENDING, LocalDateTime.now()) == 0) {
-            throw new BusinessException("商品状态已变化，请刷新后重试");
-        }
-        Item fresh = items.findById(itemId).orElseThrow();
+        var review = moderation.checkText((title == null ? "" : title) + "\n" + (description == null ? "" : description));
+        Item fresh = item;
         List<String> newNames = storage.storeAll(files);
         List<String> oldNames = new ArrayList<>();
         try {
+            if (!draft && newNames.isEmpty() && fresh.getImages().isEmpty()) {
+                throw new BusinessException("请至少上传 1 张商品图片");
+            }
+            BigDecimal oldPrice = fresh.getPrice();
             fill(fresh, title, description, price, categoryId, condition);
+            recordPriceChange(fresh, oldPrice);
+            fresh.setNegotiable(negotiable);
+            fresh.setStatus(draft ? ItemStatus.DRAFT : ItemStatus.PENDING);
+            fresh.setExpireAt(null);
+            fresh.setOffShelfReason(null);
             fresh.setRejectReason(null);
             if (!newNames.isEmpty()) {
                 fresh.getImages().forEach(img -> oldNames.add(img.getFileName()));
@@ -87,9 +124,11 @@ public class ItemService {
                     fresh.getImages().add(new ItemImage(fresh, newNames.get(i), i));
                 }
             }
-            fresh.setUpdatedAt(LocalDateTime.now());
+            fresh.setUpdatedAt(now());
             Item saved = items.save(fresh);
             items.flush();
+            moderation.supersedeItem(saved.getId());
+            if (!draft) moderation.queueItem(saved, review);
             storage.deleteQuietly(oldNames);
             return saved;
         } catch (RuntimeException e) {
@@ -100,8 +139,14 @@ public class ItemService {
 
     private void fill(Item item, String title, String description, BigDecimal price, Long categoryId,
                       ItemCondition condition) {
+        if (title == null || title.isBlank() || title.trim().length() > 80
+                || description == null || description.isBlank() || description.trim().length() > 2000
+                || condition == null) {
+            throw new BusinessException("请填写完整商品资料");
+        }
         Category category = categories.findById(categoryId).orElseThrow(() -> new BusinessException("分类不存在"));
-        if (price == null || price.signum() <= 0) {
+        if (price == null || price.compareTo(new BigDecimal("0.01")) < 0
+                || price.compareTo(new BigDecimal("99999999.99")) > 0) {
             throw new BusinessException("价格必须大于 0");
         }
         item.setTitle(title.trim());
@@ -111,34 +156,104 @@ public class ItemService {
         item.setCondition(condition);
     }
 
+    public Item publishDraft(Long sellerId, Long itemId) {
+        Item item = ownedLocked(sellerId, itemId);
+        requirePublishPermission(item.getSeller());
+        if (item.getStatus() != ItemStatus.DRAFT) throw new BusinessException("只有草稿可以提交审核");
+        if (item.getImages().isEmpty() || item.getImages().size() > 3) {
+            throw new BusinessException("发布需要 1-3 张商品图片");
+        }
+        var review = moderation.checkText(item.getTitle() + "\n" + item.getDescription());
+        moderation.supersedeItem(itemId);
+        item.setStatus(ItemStatus.PENDING);
+        item.setUpdatedAt(now());
+        moderation.queueItem(item, review);
+        return item;
+    }
+
+    public Item refresh(Long sellerId, Long itemId) {
+        // Seller row serializes the aggregate quota across different items and application instances.
+        User seller = users.lockById(sellerId).orElseThrow(() -> new BusinessException("用户不存在"));
+        requirePublishPermission(seller);
+        Item item = ownedLocked(sellerId, itemId);
+        requireOnSale(item);
+        LocalDateTime now = now();
+        LocalDateTime start = now.toLocalDate().atStartOfDay();
+        if (refreshes.countByUserIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(sellerId, start, start.plusDays(1))
+                >= props.getItem().getDailyRefreshLimit()) {
+            throw new BusinessException("今日擦亮次数已用完");
+        }
+        refreshes.save(new ItemRefreshLog(itemId, sellerId, now));
+        item.setRefreshedAt(now);
+        item.setUpdatedAt(now);
+        return item;
+    }
+
+    public Item changePrice(Long sellerId, Long itemId, BigDecimal price) {
+        Item item = ownedLocked(sellerId, itemId);
+        requirePublishPermission(item.getSeller());
+        requireOnSale(item);
+        if (price == null || price.compareTo(new BigDecimal("0.01")) < 0
+                || price.compareTo(new BigDecimal("99999999.99")) > 0) {
+            throw new BusinessException("价格须在 0.01 至 99999999.99 元之间");
+        }
+        BigDecimal oldPrice = item.getPrice();
+        item.setPrice(price.setScale(2, java.math.RoundingMode.HALF_UP));
+        recordPriceChange(item, oldPrice);
+        item.setUpdatedAt(now());
+        return item;
+    }
+
+    private void recordPriceChange(Item item, BigDecimal oldPrice) {
+        if (oldPrice.compareTo(item.getPrice()) == 0) return;
+        if (item.getOriginPrice() == null) item.setOriginPrice(oldPrice);
+        prices.save(new ItemPriceHistory(item.getId(), oldPrice, item.getPrice(), now()));
+        if (item.getPrice().compareTo(oldPrice) < 0) {
+            for (Long watcher : favorites.findWatcherIds(item.getId(), item.getSeller().getId())) {
+                notifications.notify(watcher, Notification.Type.ITEM_PRICE_DROP, "收藏商品降价了",
+                        item.getTitle() + "：¥" + oldPrice + " → ¥" + item.getPrice(), "/items/" + item.getId());
+            }
+        }
+    }
+
+    private void requireOnSale(Item item) {
+        if (item.getStatus() != ItemStatus.ON_SALE) throw new BusinessException("只有在售商品可以操作");
+    }
+
+    private Item ownedLocked(Long sellerId, Long itemId) {
+        Item item = items.lockById(itemId).orElseThrow(ItemNotFoundException::new);
+        if (!item.getSeller().getId().equals(sellerId)) throw new BusinessException("只能操作自己发布的商品");
+        return item;
+    }
+
+    private LocalDateTime now() { return LocalDateTime.ofInstant(clock.instant(), ZoneId.of("Asia/Shanghai")); }
+
     /** 卖家下架：待审核/在售/驳回 -> 已下架。交易中(LOCKED)的商品不能下架。 */
     public void offShelf(Long sellerId, Long itemId) {
-        Item item = getOwned(sellerId, itemId);
+        Item item = ownedLocked(sellerId, itemId);
         ItemStatus from = item.getStatus();
         if (from != ItemStatus.ON_SALE && from != ItemStatus.PENDING && from != ItemStatus.REJECTED) {
             throw new BusinessException("当前状态的商品不能下架");
         }
-        if (items.transition(itemId, from, ItemStatus.OFF_SHELF, LocalDateTime.now()) == 0) {
-            throw new BusinessException("商品状态已变化(可能刚被下单)，请刷新后重试");
-        }
+        moderation.supersedeItem(itemId);
+        item.setStatus(ItemStatus.OFF_SHELF);
+        item.setOffShelfReason("SELLER");
+        item.setUpdatedAt(now());
     }
 
     /** 管理员审核通过：待审核 -> 在售。 */
     public void approve(Long itemId) {
-        if (items.transitionWithReason(itemId, ItemStatus.PENDING, ItemStatus.ON_SALE, null, LocalDateTime.now()) == 0) {
-            throw new BusinessException("该商品不在待审核状态");
-        }
+        Item item = items.lockById(itemId).orElseThrow(ItemNotFoundException::new);
+        moderation.decideItem(item, true, null);
     }
 
     /** 管理员审核驳回：待审核 -> 审核驳回，必须填写理由。 */
     public void reject(Long itemId, String reason) {
-        if (reason == null || reason.isBlank()) {
-            throw new BusinessException("驳回必须填写理由");
+        if (reason == null || reason.isBlank() || reason.trim().length() > 200) {
+            throw new BusinessException("驳回理由须为 1-200 个字符");
         }
-        if (items.transitionWithReason(itemId, ItemStatus.PENDING, ItemStatus.REJECTED, reason.trim(),
-                LocalDateTime.now()) == 0) {
-            throw new BusinessException("该商品不在待审核状态");
-        }
+        Item item = items.lockById(itemId).orElseThrow(ItemNotFoundException::new);
+        moderation.decideItem(item, false, reason.trim());
     }
 
     @Transactional(readOnly = true)
@@ -171,12 +286,16 @@ public class ItemService {
             if (max != null) {
                 ps.add(cb.lessThanOrEqualTo(root.get("price"), max));
             }
+            if (sort == null || (!sort.equals("price_asc") && !sort.equals("price_desc"))) {
+                query.orderBy(cb.desc(cb.coalesce(root.<LocalDateTime>get("refreshedAt"),
+                        root.<LocalDateTime>get("createdAt"))), cb.desc(root.get("id")));
+            }
             return cb.and(ps.toArray(Predicate[]::new));
         };
         Sort order = switch (sort == null ? "" : sort) {
             case "price_asc" -> Sort.by("price").ascending().and(Sort.by("id").descending());
             case "price_desc" -> Sort.by("price").descending().and(Sort.by("id").descending());
-            default -> Sort.by("createdAt").descending().and(Sort.by("id").descending());
+            default -> Sort.unsorted();
         };
         return items.findAll(spec, PageRequest.of(Math.max(page, 0), PAGE_SIZE, order));
     }
@@ -185,12 +304,13 @@ public class ItemService {
         return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
-    /** 详情：公开状态任何人可看；待审核/驳回/下架仅卖家本人或管理员可看。 */
+    /** 详情：公开状态任何人可看；非公开商品仅卖家本人或具备审核权限的用户可看。 */
     @Transactional(readOnly = true)
-    public Item getVisible(Long itemId, Long viewerId, boolean admin) {
+    public Item getVisible(Long itemId, Long viewerId) {
         Item item = items.findById(itemId).orElseThrow(() -> new ItemNotFoundException());
-        if (PUBLIC.contains(item.getStatus()) || admin
-                || (viewerId != null && viewerId.equals(item.getSeller().getId()))) {
+        if (PUBLIC.contains(item.getStatus())
+                || (viewerId != null && viewerId.equals(item.getSeller().getId()))
+                || permissions.has(viewerId, AdminPermission.REVIEW)) {
             return item;
         }
         throw new ItemNotFoundException();
@@ -206,6 +326,22 @@ public class ItemService {
     }
 
     public static boolean isPublic(ItemStatus s) { return PUBLIC.contains(s); }
+
+    /**
+     * 发布前置条件：已通过校园认证 + 卖家资格已通过。两条分开报，前端才能给出"去认证"或"去申请"。
+     * 用 403（{@link ForbiddenException}）而不是 409：身份已确定，只是缺前置资格，重试也不会成功。
+     */
+    static void requirePublishPermission(User seller) {
+        if (seller.getCampusVerifiedAt() == null) {
+            throw new ForbiddenException("campus-unverified", "请先完成校园认证后再发布商品");
+        }
+        if (seller.getSellerStatus() == null || !seller.getSellerStatus().canPublish()) {
+            String why = seller.getSellerStatus() == SellerStatus.PENDING ? "卖家资格正在审核中，通过后即可发布"
+                    : seller.getSellerStatus() == SellerStatus.SUSPENDED ? "卖家资格已被取消，如有疑问请联系管理员"
+                    : "请先申请卖家资格并通过审核后再发布商品";
+            throw new ForbiddenException("seller-not-approved", why);
+        }
+    }
 
     public static class ItemNotFoundException extends RuntimeException {
         public ItemNotFoundException() { super("商品不存在或不可见"); }

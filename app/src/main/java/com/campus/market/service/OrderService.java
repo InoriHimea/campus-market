@@ -9,8 +9,11 @@ import com.campus.market.payment.PaymentService;
 import com.campus.market.repository.ItemRepository;
 import com.campus.market.repository.OrderRepository;
 import com.campus.market.repository.UserRepository;
+import com.campus.market.repository.PriceOfferRepository;
+import java.time.Clock;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -45,10 +48,17 @@ public class OrderService {
     private final LedgerService ledger;
     private final VerifyCodeService codes;
     private final AppProperties props;
+    private final PriceOfferRepository offers;
+    private final Clock clock;
+    private final CreditService credit;
+    private final com.campus.market.integration.AnalyticsRecorder analytics;
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager em;
 
     public OrderService(OrderRepository orders, ItemRepository items, UserRepository users,
                         PaymentService payments, MeetupService meetups, LedgerService ledger,
-                        VerifyCodeService codes, AppProperties props) {
+                        VerifyCodeService codes, AppProperties props, PriceOfferRepository offers, Clock clock,
+                        CreditService credit, com.campus.market.integration.AnalyticsRecorder analytics) {
         this.orders = orders;
         this.items = items;
         this.users = users;
@@ -57,6 +67,10 @@ public class OrderService {
         this.ledger = ledger;
         this.codes = codes;
         this.props = props;
+        this.offers = offers;
+        this.clock = clock;
+        this.credit = credit;
+        this.analytics = analytics;
     }
 
     /**
@@ -66,11 +80,25 @@ public class OrderService {
      * 订单表上还有部分唯一索引 uk_orders_item_active 作为最后一道兜底。
      * 下单必须选择一个启用中的校内面交点，订单保存其名称快照。
      */
-    public TradeOrder place(Long buyerId, Long itemId, Long meetupPointId) {
-        // 先判商品与自购，再判面交点：提示信息要指向用户最先该纠正的问题。
-        Item item = items.findById(itemId).orElseThrow(() -> new BusinessException("商品不存在"));
+    public TradeOrder place(Long buyerId, Long itemId, Long meetupPointId, Long offerId) {
+        Item snapshot = items.findById(itemId).orElseThrow(() -> new BusinessException("商品不存在"));
+        credit.lockUsers(List.of(buyerId, snapshot.getSeller().getId()));
+        Item item = items.lockById(itemId).orElseThrow(() -> new BusinessException("商品不存在"));
+        // The seller-id snapshot populated the persistence context before waiting for locks.
+        // Refresh under the acquired item lock so price and negotiability are the committed snapshot.
+        em.refresh(item);
         if (item.getSeller().getId().equals(buyerId)) {
             throw new BusinessException("不能购买自己发布的商品");
+        }
+        PriceOffer offer = offerId == null ? null : offers.lockById(offerId)
+                .orElseThrow(() -> new BusinessException("报价不存在"));
+        if (offer != null && (!offer.getItem().getId().equals(itemId)
+                || !offer.getBuyer().getId().equals(buyerId)
+                || !offer.getMeetupPoint().getId().equals(meetupPointId)
+                || offer.getStatus() != PriceOffer.Status.PENDING
+                || !offer.getExpiresAt().isAfter(LocalDateTime.ofInstant(clock.instant(), ZoneId.of("Asia/Shanghai")))
+                || !item.isNegotiable())) {
+            throw new BusinessException("报价已失效或已处理");
         }
         MeetupPoint point = meetups.requireEnabled(meetupPointId);
         int updated = items.transition(itemId, ItemStatus.ON_SALE, ItemStatus.LOCKED, LocalDateTime.now());
@@ -83,10 +111,20 @@ public class OrderService {
         order.setItem(item);
         order.setBuyer(users.findById(buyerId).orElseThrow(() -> new BusinessException("用户不存在")));
         order.setSeller(item.getSeller());
-        order.setAmount(item.getPrice());
+        order.setAmount(offer == null ? item.getPrice() : offer.getAmount());
         order.setMeetupPoint(point.getId(), point.getName());
         order.setStatus(OrderStatus.PENDING_PAYMENT);
-        return orders.save(order);
+        order = orders.save(order);
+        if (offer != null) {
+            // ItemRepository.transition clears the persistence context: merge the accepted offer explicitly.
+            offer.setStatus(PriceOffer.Status.ACCEPTED);
+            offer.setOrder(order);
+            offers.saveAndFlush(offer);
+        }
+        // Reservations permanently invalidate competing quotes, even if this order is later cancelled.
+        offers.expirePendingForItem(itemId, PriceOffer.Status.PENDING, PriceOffer.Status.EXPIRED);
+        analytics.record("order.created", java.util.Map.of("itemId", itemId.toString(), "orderId", order.getId().toString()));
+        return order;
     }
 
     /**
@@ -101,6 +139,7 @@ public class OrderService {
         if (!order.getBuyer().getId().equals(buyerId) || order.getStatus() != OrderStatus.PENDING_PAYMENT) {
             throw new BusinessException("订单不存在、不属于你或当前状态不能付款");
         }
+        lockParticipants(order);
         PaymentResult result = payments.pay(new PaymentCommand(orderId, buyerId, order.getAmount()));
         if (!result.succeeded()) {
             return result; // 失败：订单保持待付款，支付单记录失败原因
@@ -109,23 +148,27 @@ public class OrderService {
             throw new BusinessException("订单状态已变化（可能刚被取消），本次付款未生效");
         }
         ledger.recordPayment(orderId, order.getAmount(), "付款入担保 " + order.getOrderNo());
+        analytics.record("payment.succeeded", java.util.Map.of("itemId", order.getItem().getId().toString(), "orderId", orderId.toString()));
         return result;
     }
 
     /** 取消订单(仅待付款)，并把商品放回在售。两个更新在同一事务内。 */
     public void cancel(Long buyerId, Long orderId) {
         TradeOrder order = orders.findById(orderId).orElseThrow(() -> new BusinessException("订单不存在"));
+        lockParticipants(order);
         if (orders.markCancelled(orderId, buyerId, LocalDateTime.now()) == 0) {
             throw new BusinessException("订单不属于你或当前状态不能取消(已付款订单不可取消，请联系卖家退款)");
         }
         if (items.transition(order.getItem().getId(), ItemStatus.LOCKED, ItemStatus.ON_SALE, LocalDateTime.now()) == 0) {
             throw new IllegalStateException("订单取消时商品不在锁定状态，数据不一致");
         }
+        credit.cancelled(order);
     }
 
     /** 买家确认收货：已付款 -> 已完成，商品 LOCKED -> SOLD，担保款放给卖家。 */
     public void confirm(Long buyerId, Long orderId) {
         TradeOrder order = orders.findById(orderId).orElseThrow(() -> new BusinessException("订单不存在"));
+        lockParticipants(order);
         if (orders.markCompleted(orderId, buyerId, LocalDateTime.now()) == 0) {
             throw new BusinessException("订单不属于你或当前状态不能确认收货");
         }
@@ -137,6 +180,8 @@ public class OrderService {
      * 返回明文，仅此一次展示给买家；库里只存 HMAC，之后无法还原。
      */
     public String issueVerifyCode(Long buyerId, Long orderId) {
+        TradeOrder order = orders.findById(orderId).orElseThrow(() -> new BusinessException("订单不存在"));
+        lockParticipants(order);
         String code = codes.newCode();
         if (orders.setVerifyCode(orderId, buyerId, codes.hash(orderId, code)) == 0) {
             throw new BusinessException("订单不属于你或当前状态不能生成核销码（仅已付款订单可生成）");
@@ -153,6 +198,7 @@ public class OrderService {
     public VerifyOutcome verify(Long sellerId, Long orderId, String code) {
         TradeOrder order = orders.findById(orderId)
                 .orElseThrow(() -> new BusinessException("订单不存在、不属于你或当前状态不能核销"));
+        lockParticipants(order);
         if (!order.getSeller().getId().equals(sellerId) || order.getStatus() != OrderStatus.PAID) {
             throw new BusinessException("订单不存在、不属于你或当前状态不能核销");
         }
@@ -190,6 +236,7 @@ public class OrderService {
     public void refund(Long sellerId, Long orderId) {
         TradeOrder order = orders.findById(orderId)
                 .orElseThrow(() -> new BusinessException("订单不存在、不属于你或当前状态不能退款"));
+        lockParticipants(order);
         if (orders.markRefunded(orderId, sellerId, LocalDateTime.now()) == 0) {
             throw new BusinessException("订单不属于你或当前状态不能退款（仅已付款订单可退款）");
         }
@@ -205,6 +252,7 @@ public class OrderService {
             throw new IllegalStateException("交易完成时商品不在锁定状态，数据不一致");
         }
         ledger.release(order.getId(), order.getSeller().getId(), order.getAmount(), "放款给卖家 " + order.getOrderNo());
+        credit.completed(order);
     }
 
     @Transactional(readOnly = true)
@@ -215,6 +263,10 @@ public class OrderService {
     @Transactional(readOnly = true)
     public List<TradeOrder> listSold(Long sellerId) {
         return orders.findBySellerIdOrderByCreatedAtDesc(sellerId);
+    }
+
+    private void lockParticipants(TradeOrder order) {
+        credit.lockUsers(List.of(order.getBuyer().getId(), order.getSeller().getId()));
     }
 
     private static String newOrderNo() {

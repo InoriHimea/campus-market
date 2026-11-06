@@ -20,7 +20,7 @@ export function Badge({ tone = "slate", children }: { tone?: Tone; children: Rea
   return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${badgeTone[tone]}`}>{children}</span>;
 }
 
-const ITEM_TONE: Record<string, Tone> = { PENDING: "amber", ON_SALE: "emerald", LOCKED: "sky", SOLD: "slate", OFF_SHELF: "slate", REJECTED: "rose" };
+const ITEM_TONE: Record<string, Tone> = { DRAFT: "indigo", PENDING: "amber", ON_SALE: "emerald", LOCKED: "sky", SOLD: "slate", OFF_SHELF: "slate", REJECTED: "rose" };
 const ORDER_TONE: Record<string, Tone> = { PENDING_PAYMENT: "amber", PAID: "indigo", COMPLETED: "emerald", CANCELLED: "slate", REFUNDED: "rose" };
 
 export function StatusBadge({ kind, code, label }: { kind: "item" | "order"; code: string; label: string }) {

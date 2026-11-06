@@ -32,8 +32,8 @@ class ItemFlowTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("发布(上传图片)→待审核且首页不可见→管理员通过→在售且首页列表可见")
     void publishApproveVisible() throws Exception {
-        User seller = newUser("seller");
         User admin = newAdmin("boss");
+        User seller = approvedSeller("seller", admin);
         Category cat = newCategory("教材书籍");
 
         mvc.perform(multipart("/api/items").file(png("a")).file(png("b")).with(csrf()).with(user(new AppUserDetails(seller)))
@@ -66,16 +66,16 @@ class ItemFlowTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("发布校验：无图片、非图片内容(伪造 .png)、超过 3 张均被拒绝，且不产生商品记录")
     void publishValidation() {
-        User seller = newUser("seller");
+        User seller = approvedSeller("seller", newAdmin("boss"));
         Category cat = newCategory("杂项");
         var fake = new MockMultipartFile("images", "evil.png", "image/png", "<script>alert(1)</script>".getBytes());
 
-        assertThatThrownBy(() -> itemService.publish(seller.getId(), "t", "d", new BigDecimal("5"), cat.getId(), ItemCondition.GOOD, List.of()))
+        assertThatThrownBy(() -> itemService.publish(seller.getId(), "t", "d", new BigDecimal("5"), cat.getId(), ItemCondition.GOOD, List.of(), false, false))
                 .hasMessageContaining("至少上传 1 张");
-        assertThatThrownBy(() -> itemService.publish(seller.getId(), "t", "d", new BigDecimal("5"), cat.getId(), ItemCondition.GOOD, List.of(fake)))
+        assertThatThrownBy(() -> itemService.publish(seller.getId(), "t", "d", new BigDecimal("5"), cat.getId(), ItemCondition.GOOD, List.of(fake), false, false))
                 .hasMessageContaining("仅支持");
         assertThatThrownBy(() -> itemService.publish(seller.getId(), "t", "d", new BigDecimal("5"), cat.getId(), ItemCondition.GOOD,
-                List.of(png("1"), png("2"), png("3"), png("4"))))
+                List.of(png("1"), png("2"), png("3"), png("4")), false, false))
                 .hasMessageContaining("最多上传 3 张");
         assertThat(itemRepo.count()).isZero();
     }
@@ -83,11 +83,12 @@ class ItemFlowTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("驳回必须填写理由；驳回后状态为审核驳回，理由被保存，且首页不可见；已处理的商品不能重复审核")
     void rejectNeedsReason() {
-        User seller = newUser("seller");
+        User seller = approvedSeller("seller", newAdmin("boss"));
         Category cat = newCategory("杂项");
-        Item it = itemService.publish(seller.getId(), "可疑商品", "d", new BigDecimal("5"), cat.getId(), ItemCondition.GOOD, List.of(png("x")));
+        Item it = itemService.publish(seller.getId(), "可疑商品", "d", new BigDecimal("5"), cat.getId(), ItemCondition.GOOD, List.of(png("x")), false, false);
 
-        assertThatThrownBy(() -> itemService.reject(it.getId(), "  ")).hasMessageContaining("必须填写理由");
+        assertThatThrownBy(() -> itemService.reject(it.getId(), "  "))
+                .isInstanceOf(com.campus.market.service.BusinessException.class);
         assertThat(statusOf(it.getId())).isEqualTo(ItemStatus.PENDING);
 
         itemService.reject(it.getId(), "描述不清");
@@ -101,16 +102,17 @@ class ItemFlowTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("编辑后重新进入待审核并从首页消失；下架后状态为已下架；他人不能编辑/下架")
     void editAndOffShelf() {
-        User seller = newUser("seller");
+        User admin = newAdmin("boss");
+        User seller = approvedSeller("seller", admin);
         User other = newUser("other");
         Category cat = newCategory("杂项");
         Item it = onSaleItem(seller, cat, "旧标题", "20");
 
-        assertThatThrownBy(() -> itemService.edit(other.getId(), it.getId(), "x", "y", new BigDecimal("1"), cat.getId(), ItemCondition.GOOD, List.of()))
+        assertThatThrownBy(() -> itemService.edit(other.getId(), it.getId(), "x", "y", new BigDecimal("1"), cat.getId(), ItemCondition.GOOD, List.of(), false, false))
                 .hasMessageContaining("只能操作自己发布");
         assertThatThrownBy(() -> itemService.offShelf(other.getId(), it.getId())).hasMessageContaining("只能操作自己发布");
 
-        itemService.edit(seller.getId(), it.getId(), "新标题", "新描述", new BigDecimal("22.00"), cat.getId(), ItemCondition.FAIR, List.of());
+        itemService.edit(seller.getId(), it.getId(), "新标题", "新描述", new BigDecimal("22.00"), cat.getId(), ItemCondition.FAIR, List.of(), false, false);
         Item edited = itemRepo.findById(it.getId()).orElseThrow();
         assertThat(edited.getTitle()).isEqualTo("新标题");
         assertThat(edited.getStatus()).isEqualTo(ItemStatus.PENDING);

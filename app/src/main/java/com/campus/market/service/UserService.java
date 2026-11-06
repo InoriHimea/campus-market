@@ -1,6 +1,7 @@
 package com.campus.market.service;
 
 import com.campus.market.domain.Role;
+import com.campus.market.domain.AdminRole;
 import com.campus.market.domain.User;
 import com.campus.market.repository.UserRepository;
 import java.util.List;
@@ -37,7 +38,7 @@ public class UserService {
         u.setPasswordHash(encoder.encode(rawPassword));
         u.setNickname(nickname);
         u.setContact(contact == null || contact.isBlank() ? null : contact.trim());
-        u.setRole(role);
+        u.setAdminRole(role == Role.ADMIN ? AdminRole.SUPER : AdminRole.NONE);
         return u;
     }
 
@@ -51,12 +52,27 @@ public class UserService {
         return users.findById(id).orElseThrow(() -> new BusinessException("用户不存在"));
     }
 
-    /** 启用/禁用账号。管理员账号不可被禁用(防止误锁死系统)。 */
+    /** Keep the historical protection against disabling any administrator. */
     public void setEnabled(Long userId, boolean enabled) {
+        users.lockAdministration();
         User u = get(userId);
-        if (u.getRole() == Role.ADMIN) {
+        if (!enabled && u.getAdminRole() != AdminRole.NONE) {
             throw new BusinessException("不能禁用管理员账号");
         }
         u.setEnabled(enabled);
+    }
+
+    public void setAdminRole(Long operatorId, Long userId, AdminRole adminRole) {
+        users.lockAdministration();
+        User operator = get(operatorId);
+        if (!operator.isEnabled() || operator.getAdminRole() != AdminRole.SUPER) {
+            throw new ForbiddenException("ADMIN_PERMISSION_DENIED", "无权修改管理员角色");
+        }
+        User target = get(userId);
+        if (target.isEnabled() && target.getAdminRole() == AdminRole.SUPER && adminRole != AdminRole.SUPER
+                && users.countByAdminRoleAndEnabledTrue(AdminRole.SUPER) <= 1) {
+            throw new BusinessException("不能移除最后一位启用的超级管理员");
+        }
+        target.setAdminRole(adminRole);
     }
 }

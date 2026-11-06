@@ -60,7 +60,7 @@ export default function IntegrationPage() {
     <div className="space-y-5">
       <h1 className="text-xl font-bold text-slate-900">外部接口</h1>
       <p className="rounded-xl bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
-        本页展示的是<b>端口与模拟实现</b>的状态。当前没有任何真实第三方接入；每个结论都由接口返回，页面不写死。
+        {status?.note ?? "正在读取接口实现状态…"} 数据库内的运营事件持久化不等于接入外部分析平台。
       </p>
 
       {!status && <Skeleton className="h-40" />}
@@ -147,15 +147,16 @@ export default function IntegrationPage() {
         </Card>
 
         <Card>
-          <h2 className="mb-3 font-semibold text-slate-900">规则清单（示例词表）</h2>
+          <h2 className="mb-3 font-semibold text-slate-900">当前启用规则（数据库）</h2>
           {!rules && <Skeleton className="h-24" />}
           {rules && (
             <dl className="space-y-2 text-sm">
               <div><dt className="text-xs text-slate-400">直接拦截</dt><dd className="text-slate-700">{rules.blockWords.join("、")}</dd></div>
               <div><dt className="text-xs text-slate-400">转人工</dt><dd className="text-slate-700">{rules.reviewWords.join("、")}</dd></div>
-              <div><dt className="text-xs text-slate-400">外链特征</dt><dd className="text-slate-700">{rules.linkMarkers.join("、")}</dd></div>
-              <div><dt className="text-xs text-slate-400">二维码特征</dt><dd className="text-slate-700">{rules.qrMarkers.join("、")}</dd></div>
+              <div><dt className="text-xs text-slate-400">外链特征</dt><dd className="break-words text-slate-700">{rules.linkMarkers.join("、") || "已统一纳入数据库规则，不再单独分组"}</dd></div>
+              <div><dt className="text-xs text-slate-400">二维码特征</dt><dd className="break-words text-slate-700">{rules.qrMarkers.join("、") || "已统一纳入数据库规则，不再单独分组"}</dd></div>
               <div><dt className="text-xs text-slate-400">图片识别</dt><dd className="text-rose-700">{rules.imageReview}</dd></div>
+              <div><dt className="text-xs text-slate-400">规则说明</dt><dd className="break-words text-slate-700">{rules.note}</dd></div>
             </dl>
           )}
         </Card>

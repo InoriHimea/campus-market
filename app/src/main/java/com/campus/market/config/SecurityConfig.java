@@ -46,7 +46,9 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http, UserRepository users, LoginThrottleService throttle)
+    SecurityFilterChain filterChain(HttpSecurity http, UserRepository users, LoginThrottleService throttle,
+                                   AdminAuthorizationManager adminAuthorization,
+                                   com.campus.market.service.AdminDenialAuditService denialAudits)
             throws Exception {
         http
                 .authorizeHttpRequests(auth -> auth
@@ -55,7 +57,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/csrf", "/api/auth/register", LOGIN_PATH).permitAll()
                         .requestMatchers("/api/categories", "/api/announcements", "/api/meetup-points").permitAll()
                         .requestMatchers("/api/items", "/api/items/{id:\\d+}", "/api/items/{id:\\d+}/comments").permitAll()
-                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/users/{id:\\d+}/reviews", "/api/users/{id:\\d+}/credit").permitAll()
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/analytics/events").permitAll()
+                        .requestMatchers("/api/admin/**").access(adminAuthorization)
                         .anyRequest().authenticated())
                 .headers(h -> h
                         .contentSecurityPolicy(csp -> csp.policyDirectives(CSP))
@@ -75,7 +79,23 @@ public class SecurityConfig {
                         .logoutSuccessHandler((req, res, auth) -> res.setStatus(HttpStatus.NO_CONTENT.value())))
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
-                        .accessDeniedHandler((req, res, ex) -> json(res, 403, "{\"message\":\"无权访问\"}")))
+                        .accessDeniedHandler((req, res, ex) -> {
+                            if (ex instanceof org.springframework.security.web.csrf.CsrfException) {
+                                var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+                                if (req.getRequestURI().startsWith(req.getContextPath() + "/api/admin/")
+                                        && (authentication == null || !(authentication.getPrincipal() instanceof AppUserDetails))) {
+                                    json(res, 401, "{\"message\":\"请先登录\"}");
+                                    return;
+                                }
+                                json(res, 403, "{\"message\":\"请求令牌失效\",\"code\":\"CSRF_INVALID\"}");
+                                return;
+                            }
+                            var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+                            if (auth != null && auth.getPrincipal() instanceof AppUserDetails principal) {
+                                denialAudits.record(principal.getId(), req.getMethod(), req.getRequestURI());
+                            }
+                            json(res, 403, "{\"message\":\"无权访问\",\"code\":\"ADMIN_PERMISSION_DENIED\"}");
+                        }))
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .addFilterBefore(new LoginThrottleFilter(throttle), UsernamePasswordAuthenticationFilter.class)
                 .addFilterAfter(new EnabledCheckFilter(users), AnonymousAuthenticationFilter.class);

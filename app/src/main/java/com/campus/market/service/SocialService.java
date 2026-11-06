@@ -15,13 +15,15 @@ public class SocialService {
     private final CommentRepository comments;
     private final ItemRepository items;
     private final UserRepository users;
+    private final ModerationService moderation;
 
     public SocialService(FavoriteRepository favorites, CommentRepository comments, ItemRepository items,
-                         UserRepository users) {
+                         UserRepository users, ModerationService moderation) {
         this.favorites = favorites;
         this.comments = comments;
         this.items = items;
         this.users = users;
+        this.moderation = moderation;
     }
 
     /** 收藏/取消收藏切换，返回切换后是否为已收藏。 */
@@ -55,14 +57,22 @@ public class SocialService {
         if (text.isEmpty() || text.length() > 500) {
             throw new BusinessException("留言内容为 1-500 个字符");
         }
-        return comments.save(new Comment(item, users.findById(userId).orElseThrow(() -> new BusinessException("用户不存在")), text));
+        var result = moderation.checkText(text);
+        Comment c = new Comment(item, users.findById(userId).orElseThrow(() -> new BusinessException("用户不存在")), text);
+        c.setModerationStatus(result.reviewable() ? "PENDING" : "APPROVED");
+        c = comments.save(c);
+        if (result.reviewable()) moderation.queueComment(c, false, result);
+        return c;
     }
 
     /** 仅商品卖家可回复，且每条留言只能回复一次。 */
-    public void reply(Long userId, Long commentId, String text) {
-        Comment c = comments.findById(commentId).orElseThrow(() -> new BusinessException("留言不存在"));
+    public Comment reply(Long userId, Long commentId, String text) {
+        Comment c = comments.lockById(commentId).orElseThrow(() -> new BusinessException("留言不存在"));
         if (!c.getItem().getSeller().getId().equals(userId)) {
             throw new BusinessException("只有该商品的卖家可以回复留言");
+        }
+        if (!"APPROVED".equals(c.getModerationStatus())) {
+            throw new BusinessException("只有审核通过的留言可以回复");
         }
         if (c.getReply() != null) {
             throw new BusinessException("该留言已回复");
@@ -71,7 +81,11 @@ public class SocialService {
         if (t.isEmpty() || t.length() > 500) {
             throw new BusinessException("回复内容为 1-500 个字符");
         }
+        var result = moderation.checkText(t);
         c.reply(t);
+        c.setReplyModerationStatus(result.reviewable() ? "PENDING" : "APPROVED");
+        if (result.reviewable()) moderation.queueComment(c, true, result);
+        return c;
     }
 
     @Transactional(readOnly = true)
@@ -80,8 +94,11 @@ public class SocialService {
     }
 
     @Transactional(readOnly = true)
-    public List<Comment> listComments(Long itemId) {
-        return comments.findByItemIdOrderByCreatedAtAsc(itemId);
+    public List<Comment> listComments(Long itemId, Long viewerId) {
+        return comments.findByItemIdOrderByCreatedAtAsc(itemId).stream()
+                .filter(c -> "APPROVED".equals(c.getModerationStatus())
+                        || (viewerId != null && viewerId.equals(c.getAuthor().getId())))
+                .toList();
     }
 
     private Item publicItem(Long itemId) {

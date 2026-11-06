@@ -33,6 +33,21 @@ public class Item {
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal price;
 
+    @Column(name = "origin_price", precision = 10, scale = 2)
+    private BigDecimal originPrice;
+
+    @Column(nullable = false)
+    private boolean negotiable;
+
+    @Column(name = "refreshed_at")
+    private LocalDateTime refreshedAt;
+
+    @Column(name = "expire_at")
+    private LocalDateTime expireAt;
+
+    @Column(name = "off_shelf_reason", length = 24)
+    private String offShelfReason;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "item_condition", nullable = false, length = 10)
     private ItemCondition condition;
@@ -66,6 +81,16 @@ public class Item {
     public void setDescription(String description) { this.description = description; }
     public BigDecimal getPrice() { return price; }
     public void setPrice(BigDecimal price) { this.price = price; }
+    public BigDecimal getOriginPrice() { return originPrice; }
+    public void setOriginPrice(BigDecimal originPrice) { this.originPrice = originPrice; }
+    public boolean isNegotiable() { return negotiable; }
+    public void setNegotiable(boolean negotiable) { this.negotiable = negotiable; }
+    public LocalDateTime getRefreshedAt() { return refreshedAt; }
+    public void setRefreshedAt(LocalDateTime refreshedAt) { this.refreshedAt = refreshedAt; }
+    public LocalDateTime getExpireAt() { return expireAt; }
+    public void setExpireAt(LocalDateTime expireAt) { this.expireAt = expireAt; }
+    public String getOffShelfReason() { return offShelfReason; }
+    public void setOffShelfReason(String offShelfReason) { this.offShelfReason = offShelfReason; }
     public ItemCondition getCondition() { return condition; }
     public void setCondition(ItemCondition condition) { this.condition = condition; }
     public ItemStatus getStatus() { return status; }

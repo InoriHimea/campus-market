@@ -4,11 +4,14 @@ import { useEffect, useState } from "react";
 import { api, ApiError, money, when, type Dashboard } from "@/lib/api";
 import { BarList, TrendChart } from "@/components/Charts";
 import { Card, Skeleton } from "@/components/ui";
+import { useSession } from "@/components/session";
+import { hasPermission } from "@/lib/api";
 
 const ORDER_LABEL: Record<string, string> = { PENDING_PAYMENT: "待付款", PAID: "已付款", COMPLETED: "已完成", CANCELLED: "已取消", REFUNDED: "已退款" };
 const ITEM_LABEL: Record<string, string> = { PENDING: "待审核", ON_SALE: "在售", LOCKED: "交易中", SOLD: "已售出", OFF_SHELF: "已下架", REJECTED: "审核驳回" };
 
 export default function Dashboard() {
+  const { me } = useSession();
   const [d, setD] = useState<Dashboard | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { api.get<Dashboard>("/api/admin/dashboard").then(setD).catch((e) => setErr(e instanceof ApiError ? e.message : "无法连接服务器")); }, []);
@@ -66,7 +69,7 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <Card className="overflow-x-auto">
+      {hasPermission(me, "AUDIT") && <Card className="overflow-x-auto">
         <h2 className="mb-3 font-semibold text-slate-900">最近管理操作</h2>
         <table className="w-full text-left text-sm" data-stack>
           <thead className="text-xs text-slate-500"><tr><th className="pb-2 font-medium">时间</th><th className="pb-2 font-medium">操作人</th><th className="pb-2 font-medium">动作</th><th className="pb-2 font-medium">对象</th><th className="pb-2 font-medium">说明</th></tr></thead>
@@ -83,7 +86,7 @@ export default function Dashboard() {
             {d.recentAudits.length === 0 && <tr><td colSpan={5} className="py-4 text-slate-400">暂无审计记录</td></tr>}
           </tbody>
         </table>
-      </Card>
+      </Card>}
     </div>
   );
 }

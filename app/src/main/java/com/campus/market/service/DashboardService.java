@@ -1,5 +1,6 @@
 package com.campus.market.service;
 
+import com.campus.market.domain.AdminPermission;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.time.LocalDate;
@@ -35,14 +36,17 @@ public class DashboardService {
                             List<Map<String, Object>> topCategories, List<Map<String, Object>> recentAudits) {}
 
     private final JdbcTemplate jdbc;
+    private final AdminPermissionService permissions;
 
-    public DashboardService(JdbcTemplate jdbc) {
+    public DashboardService(JdbcTemplate jdbc, AdminPermissionService permissions) {
         this.jdbc = jdbc;
+        this.permissions = permissions;
     }
 
-    public Dashboard load() {
+    public Dashboard load(Long viewerId) {
         return new Dashboard(kpi(), trend(), countBy("select status, count(*) from orders group by status"),
-                countBy("select status, count(*) from items group by status"), topCategories(), recentAudits());
+                countBy("select status, count(*) from items group by status"), topCategories(),
+                permissions.has(viewerId, AdminPermission.AUDIT) ? recentAudits() : List.of());
     }
 
     public Kpi kpi() {
@@ -107,7 +111,7 @@ public class DashboardService {
         });
     }
 
-    List<Map<String, Object>> recentAudits() {
+    private List<Map<String, Object>> recentAudits() {
         return jdbc.query("""
                 select created_at, operator_name, action, target_type, target_id, detail
                 from audit_logs order by created_at desc, id desc limit 8

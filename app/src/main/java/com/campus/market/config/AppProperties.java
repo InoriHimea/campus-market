@@ -11,6 +11,7 @@ public class AppProperties {
     private final Order order = new Order();
     private final Login login = new Login();
     private final Verify verify = new Verify();
+    private final Item item = new Item();
 
     public String getUploadDir() { return uploadDir; }
     public void setUploadDir(String uploadDir) { this.uploadDir = uploadDir; }
@@ -18,6 +19,23 @@ public class AppProperties {
     public Order getOrder() { return order; }
     public Login getLogin() { return login; }
     public Verify getVerify() { return verify; }
+    public Item getItem() { return item; }
+
+    public static class Item {
+        private int dailyRefreshLimit = 3;
+        private Duration lifetime = Duration.ofDays(30);
+        private Duration expireScanInterval = Duration.ofMinutes(1);
+        private boolean expireScanEnabled = true;
+
+        public int getDailyRefreshLimit() { return dailyRefreshLimit; }
+        public void setDailyRefreshLimit(int value) { dailyRefreshLimit = value; }
+        public Duration getLifetime() { return lifetime; }
+        public void setLifetime(Duration value) { lifetime = value; }
+        public Duration getExpireScanInterval() { return expireScanInterval; }
+        public void setExpireScanInterval(Duration value) { expireScanInterval = value; }
+        public boolean isExpireScanEnabled() { return expireScanEnabled; }
+        public void setExpireScanEnabled(boolean value) { expireScanEnabled = value; }
+    }
 
     public static class Seed {
         private boolean enabled = true;

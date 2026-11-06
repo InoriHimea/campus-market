@@ -22,8 +22,14 @@ public class Comment {
     @Column(nullable = false, length = 500)
     private String content;
 
+    @Column(name = "moderation_status", nullable = false, length = 20)
+    private String moderationStatus = "APPROVED";
+
     @Column(length = 500)
     private String reply;
+
+    @Column(name = "reply_moderation_status", length = 20)
+    private String replyModerationStatus;
 
     @Column(name = "replied_at")
     private LocalDateTime repliedAt;
@@ -46,6 +52,10 @@ public class Comment {
     public String getReply() { return reply; }
     public LocalDateTime getRepliedAt() { return repliedAt; }
     public LocalDateTime getCreatedAt() { return createdAt; }
+    public String getModerationStatus() { return moderationStatus; }
+    public void setModerationStatus(String moderationStatus) { this.moderationStatus = moderationStatus; }
+    public String getReplyModerationStatus() { return replyModerationStatus; }
+    public void setReplyModerationStatus(String replyModerationStatus) { this.replyModerationStatus = replyModerationStatus; }
 
     public void reply(String text) {
         this.reply = text;

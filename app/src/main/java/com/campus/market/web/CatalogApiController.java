@@ -44,15 +44,16 @@ public class CatalogApiController {
     @GetMapping("/items/{id:\\d+}")
     public Dtos.ItemDetail detail(@PathVariable Long id) {
         Long uid = CurrentUser.idOrNull();
-        Item item = itemService.getVisible(id, uid, CurrentUser.isAdmin());
+        Item item = itemService.getVisible(id, uid);
         boolean owner = uid != null && uid.equals(item.getSeller().getId());
         return Dtos.ItemDetail.of(item, owner, socialService.isFavorite(uid, id));
     }
 
     @GetMapping("/items/{id:\\d+}/comments")
     public List<Dtos.CommentDto> comments(@PathVariable Long id) {
-        itemService.getVisible(id, CurrentUser.idOrNull(), CurrentUser.isAdmin()); // 不可见的商品也不暴露其留言
-        return socialService.listComments(id).stream().map(Dtos.CommentDto::of).toList();
+        Long viewerId = CurrentUser.idOrNull();
+        itemService.getVisible(id, viewerId); // 不可见的商品也不暴露其留言
+        return socialService.listComments(id, viewerId).stream().map(c -> Dtos.CommentDto.of(c, viewerId)).toList();
     }
 
     @GetMapping("/categories")

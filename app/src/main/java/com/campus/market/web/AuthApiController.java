@@ -2,6 +2,7 @@ package com.campus.market.web;
 
 import com.campus.market.config.AppUserDetails;
 import com.campus.market.service.BusinessException;
+import com.campus.market.service.CampusVerifyService;
 import com.campus.market.service.UserService;
 import com.campus.market.web.dto.Dtos;
 import jakarta.validation.Valid;
@@ -29,15 +30,18 @@ public class AuthApiController {
             @Size(max = 50, message = "联系方式最多 50 个字符") String contact) {}
 
     private final UserService userService;
+    private final CampusVerifyService campusVerify;
 
-    public AuthApiController(UserService userService) {
+    public AuthApiController(UserService userService, CampusVerifyService campusVerify) {
         this.userService = userService;
+        this.campusVerify = campusVerify;
     }
 
     /** 当前登录用户。未登录的请求到不了这里：/api/** 在安全配置里要求已认证，未登录得到 401。 */
     @GetMapping("/me")
     public Dtos.Me me() {
-        return Dtos.Me.of(userService.get(CurrentUser.idOrNull()));
+        Long id = CurrentUser.idOrNull();
+        return Dtos.Me.of(userService.get(id)).withCredential(campusVerify.maskedCredentialOf(id));
     }
 
     @PostMapping("/register")

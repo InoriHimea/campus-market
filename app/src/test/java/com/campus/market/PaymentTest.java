@@ -60,6 +60,7 @@ class PaymentTest extends AbstractIntegrationTest {
         assertThat(orderRepo.findById(o.getId()).orElseThrow().getStatus()).isEqualTo(OrderStatus.PENDING_PAYMENT);
         assertThat(statusOf(orderRepo.findById(o.getId()).orElseThrow().getItem().getId())).isEqualTo(ItemStatus.LOCKED);
         assertThat(paymentRepo.findById(r.paymentId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.FAILED);
+        assertThat(jdbc.queryForObject("select count(*) from analytics_events where event='payment.succeeded'", Long.class)).isZero();
 
         // 再失败一次：产生第二张失败的支付单（新的尝试，新的幂等键），而不是复用第一张
         PaymentResult r2 = orderService.pay(buyerId(), o.getId());
@@ -88,6 +89,7 @@ class PaymentTest extends AbstractIntegrationTest {
         assertThat(again.paymentId()).isEqualTo(first.paymentId());
         assertThat(again.channelTradeNo()).isEqualTo(first.channelTradeNo());
         assertThat(paymentCount(o.getId())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from analytics_events where event='payment.succeeded' and order_id=?", Long.class, o.getId())).isEqualTo(1L);
         assertThatThrownBy(() -> orderService.pay(buyerId(), o.getId())).isInstanceOf(BusinessException.class);
     }
 

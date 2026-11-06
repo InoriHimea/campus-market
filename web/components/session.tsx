@@ -52,6 +52,15 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200);
   }, []);
 
+  useEffect(() => {
+    const denied = (event: Event) => {
+      toast("err", (event as CustomEvent<string>).detail);
+      refresh().catch(() => toast("err", "权限已变更，无法刷新会话，请重新登录"));
+    };
+    window.addEventListener("session-permission-denied", denied);
+    return () => window.removeEventListener("session-permission-denied", denied);
+  }, [refresh, toast]);
+
   const signOut = useCallback(async () => {
     await apiLogout();
     setMe(null);

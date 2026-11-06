@@ -48,7 +48,7 @@ public class TradeApiController {
     @PostMapping("/items/{id:\\d+}/orders")
     @ResponseStatus(HttpStatus.CREATED)
     public Dtos.OrderDto place(@PathVariable Long id, @Valid @RequestBody PlaceRequest r) {
-        TradeOrder o = orderService.place(CurrentUser.idOrNull(), id, r.meetupPointId());
+        TradeOrder o = orderService.place(CurrentUser.idOrNull(), id, r.meetupPointId(), null);
         return Dtos.OrderDto.of(o, true);
     }
 
@@ -112,11 +112,13 @@ public class TradeApiController {
     @PostMapping("/items/{id:\\d+}/comments")
     @ResponseStatus(HttpStatus.CREATED)
     public Dtos.CommentDto comment(@PathVariable Long id, @Valid @RequestBody TextRequest r) {
-        return Dtos.CommentDto.of(socialService.addComment(CurrentUser.idOrNull(), id, r.content()));
+        Long viewerId = CurrentUser.idOrNull();
+        return Dtos.CommentDto.of(socialService.addComment(viewerId, id, r.content()), viewerId);
     }
 
     @PostMapping("/comments/{id:\\d+}/reply")
-    public void reply(@PathVariable Long id, @Valid @RequestBody TextRequest r) {
-        socialService.reply(CurrentUser.idOrNull(), id, r.content());
+    public Dtos.CommentDto reply(@PathVariable Long id, @Valid @RequestBody TextRequest r) {
+        Long viewerId = CurrentUser.idOrNull();
+        return Dtos.CommentDto.of(socialService.reply(viewerId, id, r.content()), viewerId);
     }
 }

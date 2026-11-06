@@ -1,6 +1,8 @@
 package com.campus.market.web;
 
 import com.campus.market.service.BusinessException;
+import com.campus.market.service.ContentBlockedException;
+import com.campus.market.service.ForbiddenException;
 import com.campus.market.service.ItemService;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -28,9 +30,36 @@ public class ApiExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
+    private final com.campus.market.service.AdminDenialAuditService denialAudits;
+
+    public ApiExceptionHandler(com.campus.market.service.AdminDenialAuditService denialAudits) {
+        this.denialAudits = denialAudits;
+    }
+
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<Map<String, Object>> business(BusinessException e) {
         return body(HttpStatus.CONFLICT, e.getMessage(), null);
+    }
+
+    @ExceptionHandler(ContentBlockedException.class)
+    public ResponseEntity<Map<String, Object>> contentBlocked(ContentBlockedException e) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("message", e.getMessage());
+        m.put("hits", e.getHits());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(m);
+    }
+
+    /** 已登录但缺少前置条件：403 + reason，前端据此给出具体引导（去认证 / 去申请 / 等待审核）。 */
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<Map<String, Object>> forbidden(ForbiddenException e, jakarta.servlet.http.HttpServletRequest request) {
+        if ("ADMIN_PERMISSION_DENIED".equals(e.getReason()) && CurrentUser.idOrNull() != null) {
+            denialAudits.record(CurrentUser.idOrNull(), request.getMethod(), request.getRequestURI());
+        }
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("message", e.getMessage());
+        m.put("reason", e.getReason());
+        if ("ADMIN_PERMISSION_DENIED".equals(e.getReason())) m.put("code", e.getReason());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(m);
     }
 
     @ExceptionHandler(ItemService.ItemNotFoundException.class)

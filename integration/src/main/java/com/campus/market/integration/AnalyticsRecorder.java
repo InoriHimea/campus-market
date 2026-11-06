@@ -5,12 +5,12 @@ import java.util.Map;
 /**
  * 行为埋点（需求文档 2、4.6、10：埋點（瀏覽、聊天轉化、成交率）；後台可看漏斗與審核時效）。
  *
- * <p>模拟实现把事件计入内存计数器，供管理端探针接口读出，用来验证"某处确实打了点"。
- * 真实实现应接入埋点平台；本系统不持久化埋点，进程重启即清零。
+ * <p>应用层实现将白名单事件持久化于本地数据库，与业务事务同提交、同回滚。
+ * 不存储用户身份、IP、自由文本或设备指纹；不是外部分析平台。
  */
 public interface AnalyticsRecorder {
 
-    /** 记录一次事件。event 形如 {@code item.view}、{@code order.created}；attributes 只接受短字符串，不接受自由文本。 */
+    /** 仅 item.browse/item.detail/order.created/payment.succeeded；属性仅正整数 itemId，服务端事件另须 orderId。 */
     void record(String event, Map<String, String> attributes);
 
     /** 事件名 -> 次数。 */
