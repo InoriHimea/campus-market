@@ -38,7 +38,21 @@ export default function Dashboard() {
     <div className="admin-dashboard space-y-5">
       <div className="border-b border-slate-200 pb-4">
         <p className="mb-1 text-xs font-medium text-[var(--brand)]">工作概览</p>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">仪表盘</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">仪表盘</h1>
+          <details className="relative">
+            <summary className="cursor-pointer rounded-lg border border-slate-200 bg-white/80 px-3 py-1.5 text-sm text-slate-600 hover:text-[var(--brand)]">指标说明</summary>
+            <div className="absolute right-0 top-full z-20 mt-2 w-80 max-w-[calc(100vw-3rem)] rounded-xl border border-slate-200 bg-white p-4 text-sm leading-6 text-slate-600 shadow-lg">
+              <p className="mb-2 font-semibold text-slate-900">统计口径</p>
+              <ul className="list-disc space-y-2 pl-4">
+                <li>成交额只计已完成订单；退款金额只计已退款订单。</li>
+                <li>担保户余额来自复式账本，在担保金额来自已付款订单；两者不一致时，指标卡显示红色提示。</li>
+                <li>订单趋势按创建日与完成日分别统计，无订单的日期显示0。</li>
+                <li>数据由数据库聚合查询得出，不使用应用层估算。</li>
+              </ul>
+            </div>
+          </details>
+        </div>
         <p className="mt-2 text-sm text-slate-500">查看校园交易、商品审核与资金对账情况。</p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -68,13 +82,9 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2">
         <Card><h2 className="mb-3 font-semibold text-slate-900">订单状态分布</h2><BarList items={Object.entries(d.orderStatus).map(([c, v]) => ({ label: ORDER_LABEL[c] ?? c, value: v, color: ORDER_COLOR[c] ?? "#64748b" }))} /></Card>
         <Card><h2 className="mb-3 font-semibold text-slate-900">商品状态分布</h2><BarList items={Object.entries(d.itemStatus).map(([c, v]) => ({ label: ITEM_LABEL[c] ?? c, value: v, color: ITEM_COLOR[c] ?? "#64748b" }))} /></Card>
-        <Card>
-          <h2 className="mb-2 font-semibold text-slate-900">数据口径</h2>
-          <p className="text-sm leading-relaxed text-slate-500">成交额只计已完成订单；担保户余额取自复式账本，在担保订单金额取自订单表，两条独立查询应当相等，不等时卡片变红；退款金额只计已退款订单。趋势按订单的创建日与完成日归日，没有订单的日子显示 0。所有数字均由数据库聚合查询直接给出，没有应用层估算。</p>
-        </Card>
       </div>
 
       {hasPermission(me, "AUDIT") && <Card className="overflow-x-auto">
