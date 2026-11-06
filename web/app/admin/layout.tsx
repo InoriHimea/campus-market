@@ -132,8 +132,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </nav>
             <div className="flex items-center gap-4"><Link href="/" className="hidden text-sm text-slate-600 sm:inline">返回商城</Link><span className="hidden text-xs text-slate-500 md:inline">{me?.nickname} / {me?.adminRole}</span><WidthToggle /></div>
           </header>
-          <main className={`admin-content min-w-0 px-4 py-5 sm:px-6 sm:py-6 ${width === "wide" ? "max-w-none" : "mx-auto w-full max-w-6xl"}`}>
+          <main className="admin-content min-w-0">
+            <div className={`px-4 py-5 sm:px-6 sm:py-6 ${width === "wide" ? "w-full" : "mx-auto w-full max-w-6xl"}`}>
             <RequireLogin admin>{hasPermission(me, adminPagePermissions[path]) ? children : <section role="alert" className="rounded-lg border border-rose-200 bg-white p-5"><h1 className="text-xl font-bold">无权访问</h1><p className="mt-2 text-sm text-slate-600">当前管理员角色没有此页面的权限。请联系超级管理员调整权限。</p><Link href="/admin" className="mt-4 inline-block text-[var(--brand)]">返回仪表盘</Link></section>}</RequireLogin>
+            </div>
           </main>
         </div>
       </div>
