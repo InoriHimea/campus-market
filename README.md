@@ -218,3 +218,5 @@ TEST_DB_USER=postgres TEST_DB_PASSWORD=你的口令 mvn test
 信息结构参考 [Tabler](https://github.com/tabler/tabler) 与 [Kiranism Next dashboard](https://github.com/Kiranism/next-shadcn-dashboard-starter)，原创实现，未复制模板源码或引入Bootstrap/Clerk。
 
 验证：Coder生产构建通过；真实公开页面375/1440布局、搜索与图片弹窗检查；后台使用浏览器隔离数据夹具验证375/768/1440布局及Escape关闭抽屉，不代表真实权限或业务验证。旧E2E管理员密码在用户重置后失效，本次登录失败即停止，没有全套通过结论。
+
+后台视觉补充：深墨绿侧栏、蓝绿环境底色、六类指标色条与轻量玻璃卡片；不支持backdrop-filter时使用白色实底，减少透明度偏好关闭模糊，异常卡仍保持红色。生产构建通过，隔离夹具下实测blur(12px)与375/1440无横向溢出；不代表真实账号业务验收。
