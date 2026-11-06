@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { RequireLogin } from "@/components/RequireLogin";
 import { useSession } from "@/components/session";
-import { Logo } from "@/components/Logo";
+import { Logo, LogoMark } from "@/components/Logo";
 import { WidthToggle, useWidth } from "@/components/layout-pref";
 import { adminPagePermissions, hasPermission } from "@/lib/api";
 import "./admin.css";
@@ -40,6 +40,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const { me, signOut } = useSession();
   const { width } = useWidth();
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const drawer = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const current = nav.find((n) => n.href === path) ?? nav.find((n) => n.href !== "/admin" && path.startsWith(`${n.href}/`));
@@ -71,7 +72,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   const sidebar = (
     <>
-      <Link href="/" className="mb-5 block px-2 pr-8"><Logo suffix="管理工作台" /></Link>
+      <Link href="/" className="admin-brand mb-5 block px-2"><span className="admin-full"><Logo suffix="管理工作台" /></span><span className="admin-mini"><LogoMark /></span></Link>
       <nav aria-label="管理导航" className="min-h-0 flex-1 space-y-4 overflow-y-auto pb-5">
         {groups.map((group) => {
           const links = group.paths.flatMap((href) => nav.filter((n) => n.href === href && hasPermission(me, adminPagePermissions[n.href])));
@@ -80,16 +81,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <h2 className="mb-1 px-3 text-[11px] font-medium tracking-wider text-slate-400">{group.title}</h2>
             <div className="space-y-0.5">{links.map((n) => {
               const active = n.href === "/admin" ? path === "/admin" : path === n.href || path.startsWith(`${n.href}/`);
-              return <Link key={n.href} href={n.href} aria-current={active ? "page" : undefined}
+              return <Link key={n.href} href={n.href} title={n.text} aria-label={n.text} aria-current={active ? "page" : undefined}
                 className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors ${active ? "bg-[var(--brand-soft)] font-semibold text-[var(--brand)]" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}>
                 <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={n.icon} /></svg>
-                {n.text}
+                <span className="admin-label">{n.text}</span>
               </Link>;
             })}</div>
           </section>;
         })}
       </nav>
-      <div className="shrink-0 border-t border-slate-200 px-2 pt-4">
+      <div className="admin-account shrink-0 border-t border-slate-200 px-2 pt-4">
         <div className="flex min-w-0 items-center gap-2.5">
           <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[var(--brand-soft)] text-sm font-semibold text-[var(--brand)]">{me?.nickname?.slice(0, 1) ?? "—"}</span>
           <div className="min-w-0"><p className="truncate text-sm font-medium text-slate-800">{me?.nickname ?? "—"}</p><p className="truncate text-xs text-slate-500">{me?.adminRole ?? "—"}</p></div>
@@ -111,8 +112,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <Link href="/admin" className="min-w-0"><Logo suffix="管理工作台" /></Link>
         <Link href="/" className="ml-auto shrink-0 text-xs text-slate-500">返回商城</Link>
       </header>
-      <div className="lg:grid lg:grid-cols-[224px_minmax(0,1fr)]">
-        <aside className="hidden border-r border-slate-200 bg-white px-3 py-5 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col">{sidebar}</aside>
+      <div className={`admin-frame ${collapsed ? "is-collapsed" : ""}`}>
+        <aside className="admin-desktop-nav hidden lg:flex">{sidebar}<button className="admin-collapse" aria-label={collapsed ? "展开侧栏" : "收起侧栏"} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}><span aria-hidden>{collapsed ? "»" : "«"}</span><span className="admin-label">收起侧栏</span></button></aside>
         {open && <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-slate-900/30" onClick={() => setOpen(false)} aria-hidden />
           <aside ref={drawer} id="admin-drawer" role="dialog" aria-modal="true" aria-label="管理导航" className="relative flex h-full w-72 max-w-[85vw] flex-col border-r border-slate-200 bg-white px-3 py-5">
@@ -122,16 +123,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             {sidebar}
           </aside>
         </div>}
-        <div className="min-w-0">
-          <header className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+        <div className="admin-stage min-w-0">
+          <header className="admin-toolbar flex min-h-14 flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
             <nav aria-label="页面路径" className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-slate-500">
               <Link href="/admin" className="hover:text-[var(--brand)]">管理工作台</Link><span aria-hidden>/</span>
               {currentGroup && <><span>{currentGroup.title}</span><span aria-hidden>/</span></>}
               <span aria-current="page" className="font-medium text-slate-800">{current?.text ?? "管理页面"}</span>
             </nav>
-            <div className="hidden lg:block"><WidthToggle /></div>
+            <div className="flex items-center gap-4"><Link href="/" className="hidden text-sm text-slate-600 sm:inline">返回商城</Link><span className="hidden text-xs text-slate-500 md:inline">{me?.nickname} / {me?.adminRole}</span><WidthToggle /></div>
           </header>
-          <main className={`min-w-0 px-4 py-5 sm:px-6 sm:py-6 ${width === "wide" ? "max-w-none" : "mx-auto w-full max-w-6xl"}`}>
+          <main className={`admin-content min-w-0 px-4 py-5 sm:px-6 sm:py-6 ${width === "wide" ? "max-w-none" : "mx-auto w-full max-w-6xl"}`}>
             <RequireLogin admin>{hasPermission(me, adminPagePermissions[path]) ? children : <section role="alert" className="rounded-lg border border-rose-200 bg-white p-5"><h1 className="text-xl font-bold">无权访问</h1><p className="mt-2 text-sm text-slate-600">当前管理员角色没有此页面的权限。请联系超级管理员调整权限。</p><Link href="/admin" className="mt-4 inline-block text-[var(--brand)]">返回仪表盘</Link></section>}</RequireLogin>
           </main>
         </div>
