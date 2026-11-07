@@ -23,10 +23,10 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class IntegrationConfig {
 
-    /** 统一时区来源，便于测试替换成固定时钟（模拟实现里凡是与时间有关的都从这里取）。 */
+    /** 统一时钟来源，固定为业务时区；测试可替换成固定时钟（模拟实现里凡是与时间有关的都从这里取）。 */
     @Bean
     Clock integrationClock() {
-        return Clock.systemDefaultZone();
+        return Clock.system(java.time.ZoneId.of(com.campus.market.CampusMarketApplication.ZONE));
     }
 
     @Bean

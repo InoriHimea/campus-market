@@ -71,8 +71,8 @@
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-surefire-plugin</artifactId>
           <configuration>
-            <!-- 应用的 JPA 层固定按 Asia/Shanghai 读写时间(application.properties)，测试里也有直接用 JDBC 写入 LocalDateTime.now() 的地方。
-                 JVM 默认时区必须与之一致，否则在非上海时区的机器上超时相关测试会差出时区偏移。 -->
+            <!-- 应用在 CampusMarketApplication.main 里把默认时区固定为 Asia/Shanghai；测试不经过 main，
+                 且测试里有直接用 JDBC 写入 LocalDateTime.now() 的地方，所以测试 JVM 用同一时区启动。 -->
             <argLine>-Duser.timezone=Asia/Shanghai</argLine>
           </configuration>
         </plugin>

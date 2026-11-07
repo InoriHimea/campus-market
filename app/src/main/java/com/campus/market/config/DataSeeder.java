@@ -14,7 +14,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 演示数据：仅当 users 表为空且 app.seed.enabled=true 时写入。密码来自配置，不写死在代码里。 */
+/** 演示数据：仅当 users 表为空且 app.seed.enabled=true 时写入。口令必须由配置提供（本机演示见 demo 配置），不写死在代码里。 */
 @Component
 public class DataSeeder implements ApplicationRunner {
 
@@ -58,6 +58,10 @@ public class DataSeeder implements ApplicationRunner {
     public void run(ApplicationArguments args) throws Exception {
         if (!props.getSeed().isEnabled() || userRepo.count() > 0) {
             return;
+        }
+        // 开启演示数据却没给口令时直接失败，不能用空口令或代码里的默认值建出可登录的管理员。
+        if (props.getSeed().getAdminPassword().isBlank() || props.getSeed().getUserPassword().isBlank()) {
+            throw new IllegalStateException("已开启演示数据（SEED_ENABLED），但未配置 SEED_ADMIN_PASSWORD / SEED_USER_PASSWORD");
         }
 
         User admin = userService.createWithRole("admin", props.getSeed().getAdminPassword(), "系统管理员", null, Role.ADMIN);

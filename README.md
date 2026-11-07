@@ -157,10 +157,13 @@ SUPER在 `/admin/operations` 查看商品曝光、详情、下单、付款事件
 ```
 DB_URL=jdbc:postgresql://127.0.0.1:5432/campus_market \
 DB_USER=postgres DB_PASSWORD=你的口令 \
+VERIFY_SECRET=自己生成的随机串 \
 java -jar app/target/campus-market-1.0.0.jar
 ```
 
-浏览器打开 `http://127.0.0.1:3000`（需按上文启动 Next.js；8088 为后端 API）。首次启动用户表为空时会写入演示数据（管理员 `admin`、演示用户 `zhangsan` / `lisi` / `wangwu`），口令由 `SEED_ADMIN_PASSWORD`、`SEED_USER_PASSWORD` 指定，默认配置仅供本机演示，**不要用于任何对外环境**。设置 `SEED_ENABLED=false` 可关闭演示数据。
+浏览器打开 `http://127.0.0.1:3000`（需按上文启动 Next.js；8088 为后端 API）。上面的启动方式不写入演示数据。
+
+本机演示加 `SPRING_PROFILES_ACTIVE=demo`：首次启动用户表为空时写入演示数据（管理员 `admin`、演示用户 `zhangsan` / `lisi` / `wangwu`），口令与核销密钥使用 `application-demo.properties` 里的公开演示值，也可用 `SEED_ADMIN_PASSWORD`、`SEED_USER_PASSWORD`、`VERIFY_SECRET` 覆盖。**demo 配置不要用于任何对外环境。**不启用 demo 时没有任何默认口令或密钥：缺少 `VERIFY_SECRET` 无法启动；开启 `SEED_ENABLED` 却没给口令也无法启动。
 
 ## 配置（环境变量）
 
@@ -169,7 +172,9 @@ java -jar app/target/campus-market-1.0.0.jar
 | `SERVER_PORT` | 8088 | 监听端口（只绑定 127.0.0.1） |
 | `DB_URL` / `DB_USER` / `DB_PASSWORD` | 本机 5432 / postgres / 空 | 数据库连接 |
 | `UPLOAD_DIR` | `./uploads` | 商品图片目录 |
-| `SEED_ENABLED` | true | 是否写入演示数据 |
+| `SPRING_PROFILES_ACTIVE` | 无 | 设为 `demo` 时使用公开的演示口令与演示核销密钥（`application-demo.properties`），仅限本机演示 |
+| `SEED_ENABLED` | false（demo 下为 true） | 是否写入演示数据；开启时必须提供下面两个口令，否则启动失败 |
+| `SEED_ADMIN_PASSWORD` / `SEED_USER_PASSWORD` | 无（demo 下为演示值） | 演示管理员与演示用户口令 |
 | `ORDER_PAYMENT_TIMEOUT` | 30m | 待付款订单超时时长 |
 | `ORDER_EXPIRE_SCAN_INTERVAL` | 1m | 超时扫描间隔 |
 | `ITEM_DAILY_REFRESH_LIMIT` | 3 | 每卖家每天所有商品合计擦亮次数 |
@@ -178,7 +183,7 @@ java -jar app/target/campus-market-1.0.0.jar
 | `ITEM_EXPIRE_SCAN_ENABLED` | true | 商品过期扫描开关；测试关闭后显式调用扫描 |
 | `LOGIN_MAX_FAILURES` | 5 | 同一用户名连续失败上限 |
 | `LOGIN_LOCK_DURATION` | 10m | 锁定时长 |
-| `VERIFY_SECRET` | 仅供演示的占位值 | 核销码 HMAC 密钥，**对外环境必须覆盖** |
+| `VERIFY_SECRET` | 无（demo 下为演示值） | 核销码 HMAC 密钥，未配置时启动失败 |
 | `VERIFY_MAX_FAILURES` | 5 | 每个核销码允许的错误次数 |
 
 健康检查：`GET /actuator/health`，只返回整体状态。
@@ -205,7 +210,7 @@ TEST_DB_USER=postgres TEST_DB_PASSWORD=你的口令 mvn test
 - Flyway 11.7.2 启动时会警告 PostgreSQL 18.4 比它所测试的版本新（最新受支持为 17）；迁移在 18.4 与 18.6 上实测可用，但不等于官方支持。
 - 定时扫描只在单实例上验证过。
 - 迁移自带的 4 个面交点是通用示例地点，上线前须在管理后台改成本校实际地点。
-- 测试需要 JVM 时区为 Asia/Shanghai（pom 的 surefire 已设置）；应用本身按 `spring.jpa.properties.hibernate.jdbc.time_zone` 固定时区。
+- 业务时间统一按 Asia/Shanghai：启动入口固定 JVM 默认时区，JDBC 按同一时区读写，部署机器是 UTC 也不受影响。测试 JVM 由 pom 的 surefire 设置同一时区。
 - 绘制种子商品占位图需要系统字体（Linux 上要装 fontconfig 与任一字体）；关闭种子数据（`SEED_ENABLED=false`）则不需要。
 - **校园认证只按示例域名与学号形态判定**（`integration` 模块的 `SimulatedCampusIdentityVerifier`），不连接任何学校系统，"认证通过"不代表学校确认了身份。域名清单与 8–12 位学号规则都是示例值。
 - 卖家申请**未采集学生证照片**：需求文档要求上传照片，当前版本只采集姓名、学号与承诺书。照片核验需要文件存储与人工比对流程，没有真实凭据与流程约定之前不做，也不假装做了。
