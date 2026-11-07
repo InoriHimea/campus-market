@@ -26,7 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
  * PENDING_PAYMENT --cancel/超时--> CANCELLED
  * PAID --refund(卖家，资金回渠道)--> REFUNDED
  * </pre>
- * 商品随之：ON_SALE --下单--> LOCKED --完成--> SOLD；取消/退款 LOCKED --> ON_SALE。
+ * 商品随之：ON_SALE --下单--> LOCKED --完成--> SOLD；取消/退款 LOCKED --> ON_SALE（卖家已被禁用或取消资格时 --> OFF_SHELF）。
+ * 卖家被禁用后不接受新订单与付款：其无法登录核销或退款，担保资金将无人处理。
  * 已付款之后的三条出路（确认收货、核销、退款）都是对 status='PAID' 的条件更新，同一订单只有一条能成功，
  * 输的一方更新 0 行；订单状态、商品状态、账本分录在同一事务内，同成功同失败。
  */
@@ -52,13 +53,15 @@ public class OrderService {
     private final Clock clock;
     private final CreditService credit;
     private final com.campus.market.integration.AnalyticsRecorder analytics;
+    private final ItemService itemService;
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager em;
 
     public OrderService(OrderRepository orders, ItemRepository items, UserRepository users,
                         PaymentService payments, MeetupService meetups, LedgerService ledger,
                         VerifyCodeService codes, AppProperties props, PriceOfferRepository offers, Clock clock,
-                        CreditService credit, com.campus.market.integration.AnalyticsRecorder analytics) {
+                        CreditService credit, com.campus.market.integration.AnalyticsRecorder analytics,
+                        ItemService itemService) {
         this.orders = orders;
         this.items = items;
         this.users = users;
@@ -71,6 +74,7 @@ public class OrderService {
         this.clock = clock;
         this.credit = credit;
         this.analytics = analytics;
+        this.itemService = itemService;
     }
 
     /**
@@ -90,6 +94,7 @@ public class OrderService {
         if (item.getSeller().getId().equals(buyerId)) {
             throw new BusinessException("不能购买自己发布的商品");
         }
+        requireSellerEnabled(item.getSeller());
         PriceOffer offer = offerId == null ? null : offers.lockById(offerId)
                 .orElseThrow(() -> new BusinessException("报价不存在"));
         if (offer != null && (!offer.getItem().getId().equals(itemId)
@@ -140,6 +145,7 @@ public class OrderService {
             throw new BusinessException("订单不存在、不属于你或当前状态不能付款");
         }
         lockParticipants(order);
+        requireSellerEnabled(order.getSeller());
         PaymentResult result = payments.pay(new PaymentCommand(orderId, buyerId, order.getAmount()));
         if (!result.succeeded()) {
             return result; // 失败：订单保持待付款，支付单记录失败原因
@@ -152,14 +158,14 @@ public class OrderService {
         return result;
     }
 
-    /** 取消订单(仅待付款)，并把商品放回在售。两个更新在同一事务内。 */
+    /** 取消订单(仅待付款)，并释放商品（卖家已被处置时直接下架）。两个更新在同一事务内。 */
     public void cancel(Long buyerId, Long orderId) {
         TradeOrder order = orders.findById(orderId).orElseThrow(() -> new BusinessException("订单不存在"));
         lockParticipants(order);
         if (orders.markCancelled(orderId, buyerId, LocalDateTime.now()) == 0) {
             throw new BusinessException("订单不属于你或当前状态不能取消(已付款订单不可取消，请联系卖家退款)");
         }
-        if (items.transition(order.getItem().getId(), ItemStatus.LOCKED, ItemStatus.ON_SALE, LocalDateTime.now()) == 0) {
+        if (!itemService.releaseLocked(order.getItem().getId(), order.getSeller().getId())) {
             throw new IllegalStateException("订单取消时商品不在锁定状态，数据不一致");
         }
         credit.cancelled(order);
@@ -230,7 +236,7 @@ public class OrderService {
     }
 
     /**
-     * 卖家退款（已付款订单，例如无法如约面交）：已付款 -> 已退款，商品 LOCKED -> ON_SALE，担保款回渠道。
+     * 卖家退款（已付款订单，例如无法如约面交）：已付款 -> 已退款，释放商品（卖家已被处置时下架），担保款回渠道。
      * 与买家确认收货、卖家核销竞争同一行，由条件更新串行化：先到者生效，后到者更新 0 行报错。
      */
     public void refund(Long sellerId, Long orderId) {
@@ -240,7 +246,7 @@ public class OrderService {
         if (orders.markRefunded(orderId, sellerId, LocalDateTime.now()) == 0) {
             throw new BusinessException("订单不属于你或当前状态不能退款（仅已付款订单可退款）");
         }
-        if (items.transition(order.getItem().getId(), ItemStatus.LOCKED, ItemStatus.ON_SALE, LocalDateTime.now()) == 0) {
+        if (!itemService.releaseLocked(order.getItem().getId(), order.getSeller().getId())) {
             throw new IllegalStateException("退款时商品不在锁定状态，数据不一致");
         }
         ledger.refund(orderId, order.getAmount(), "退款回渠道 " + order.getOrderNo());
@@ -267,6 +273,17 @@ public class OrderService {
 
     private void lockParticipants(TradeOrder order) {
         credit.lockUsers(List.of(order.getBuyer().getId(), order.getSeller().getId()));
+    }
+
+    /**
+     * 卖家被禁用后无法登录核销或退款，不能再接受新订单或付款，否则担保资金无人处理。
+     * 调用方已持有参与者行锁；刷新实体，避免使用加锁前读入持久化上下文的旧状态。
+     */
+    private void requireSellerEnabled(User seller) {
+        em.refresh(seller);
+        if (!seller.isEnabled()) {
+            throw new BusinessException("卖家账号已停用，暂不能交易");
+        }
     }
 
     private static String newOrderNo() {

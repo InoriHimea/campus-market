@@ -196,6 +196,65 @@ class SellerOnboardingTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("取消卖家资格同时撤回待审核商品：审核队列作废，管理员不能再批准上架")
+    void suspensionWithdrawsPendingItems() {
+        User admin = newAdmin("boss");
+        User seller = approvedSeller("seller", admin);
+        var cat = newCategory("杂项");
+        Item pending = itemService.publish(seller.getId(), "待审商品", "描述", new BigDecimal("10"), cat.getId(),
+                ItemCondition.GOOD, List.of(png("a")), false, false);
+        assertThat(itemRepo.findById(pending.getId()).orElseThrow().getStatus())
+                .isEqualTo(com.campus.market.domain.ItemStatus.PENDING);
+
+        sellerApplications.suspend(admin.getId(), seller.getId(), "发布违禁商品");
+
+        Item after = itemRepo.findById(pending.getId()).orElseThrow();
+        assertThat(after.getStatus()).isEqualTo(com.campus.market.domain.ItemStatus.OFF_SHELF);
+        assertThat(after.getOffShelfReason()).isEqualTo("SELLER_SUSPENDED");
+        assertThat(jdbc.queryForObject("select count(*) from review_queue where target_type='ITEM' and target_id=? and status='PENDING'",
+                Long.class, pending.getId())).isZero();
+        assertThatThrownBy(() -> adminOps.approveItem(admin.getId(), pending.getId()))
+                .hasMessageContaining("不在待审核");
+    }
+
+    @Test
+    @DisplayName("资格被取消的卖家：即使商品仍停留在待审核，审核通过也被拒绝，商品不会上架")
+    void suspendedSellerItemCannotBeApproved() {
+        User admin = newAdmin("boss");
+        User seller = approvedSeller("seller", admin);
+        var cat = newCategory("杂项");
+        Item pending = itemService.publish(seller.getId(), "待审商品", "描述", new BigDecimal("10"), cat.getId(),
+                ItemCondition.GOOD, List.of(png("a")), false, false);
+        sellerApplications.suspend(admin.getId(), seller.getId(), "发布违禁商品");
+        // 模拟取消资格与送审交错：商品在资格取消后仍处于待审核
+        jdbc.update("update items set status='PENDING', off_shelf_reason=null where id=?", pending.getId());
+
+        assertThatThrownBy(() -> adminOps.approveItem(admin.getId(), pending.getId()))
+                .hasMessageContaining("卖家资格已取消");
+        assertThat(itemRepo.findById(pending.getId()).orElseThrow().getStatus())
+                .isEqualTo(com.campus.market.domain.ItemStatus.PENDING);
+    }
+
+    @Test
+    @DisplayName("资格取消时交易中的商品不动；订单取消后商品直接下架，不回到公开在售")
+    void suspendedSellerLockedItemGoesOffShelfOnCancel() {
+        User admin = newAdmin("boss");
+        User seller = approvedSeller("seller", admin);
+        User buyer = newUser("buyer");
+        Item it = onSaleItem(seller, newCategory("杂项"), "商品", "10");
+        var order = place(buyer.getId(), it.getId());
+
+        sellerApplications.suspend(admin.getId(), seller.getId(), "发布违禁商品");
+        assertThat(itemRepo.findById(it.getId()).orElseThrow().getStatus())
+                .isEqualTo(com.campus.market.domain.ItemStatus.LOCKED);
+
+        orderService.cancel(buyer.getId(), order.getId());
+        Item after = itemRepo.findById(it.getId()).orElseThrow();
+        assertThat(after.getStatus()).isEqualTo(com.campus.market.domain.ItemStatus.OFF_SHELF);
+        assertThat(after.getOffShelfReason()).isEqualTo("SELLER_SUSPENDED");
+    }
+
+    @Test
     @DisplayName("管理端：待审申请列表、通过与驳回写审计；普通用户 403")
     void adminEndpointsAndAudit() throws Exception {
         User admin = newAdmin("boss");

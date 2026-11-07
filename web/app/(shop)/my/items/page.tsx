@@ -44,6 +44,7 @@ function Mine() {
                 {it.expireAt && <p>到期时间：{when(it.expireAt)}</p>}
                 {it.refreshedAt && <p>最近刷新：{when(it.refreshedAt)}</p>}
                 {it.offShelfReason === "EXPIRED" && <p className="text-amber-700">已到期自动下架，编辑并重新提交审核后可再次上架。</p>}
+                {it.offShelfReason === "SELLER_SUSPENDED" && <p className="text-rose-700">卖家资格已被取消，商品已下架；资格恢复前不能重新上架。</p>}
               </div>
               <div className="mt-2 flex flex-wrap justify-end gap-2">
                 {["DRAFT", "PENDING", "ON_SALE", "REJECTED", "OFF_SHELF"].includes(it.status.code) && <Link href={`/items/${it.id}/edit`} className="rounded-lg px-2.5 py-1 text-xs font-medium text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-50">编辑</Link>}

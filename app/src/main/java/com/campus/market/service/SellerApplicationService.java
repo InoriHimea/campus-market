@@ -2,10 +2,8 @@ package com.campus.market.service;
 
 import com.campus.market.domain.Notification;
 import com.campus.market.domain.SellerApplication;
-import com.campus.market.domain.ItemStatus;
 import com.campus.market.domain.SellerStatus;
 import com.campus.market.domain.User;
-import com.campus.market.repository.ItemRepository;
 import com.campus.market.repository.SellerApplicationRepository;
 import com.campus.market.repository.UserRepository;
 import java.time.LocalDateTime;
@@ -35,14 +33,14 @@ public class SellerApplicationService {
     private final SellerApplicationRepository applications;
     private final UserRepository users;
     private final NotificationService notifications;
-    private final ItemRepository items;
+    private final ItemService itemService;
 
     public SellerApplicationService(SellerApplicationRepository applications, UserRepository users,
-                                    NotificationService notifications, ItemRepository items) {
+                                    NotificationService notifications, ItemService itemService) {
         this.applications = applications;
         this.users = users;
         this.notifications = notifications;
-        this.items = items;
+        this.itemService = itemService;
     }
 
     /** 提交申请。必须已通过校园认证；已有待审申请时拒绝（不覆盖，避免审核员看到的内容在审核中途变化）。 */
@@ -134,21 +132,23 @@ public class SellerApplicationService {
         return a;
     }
 
-    /** 撤销已通过的卖家资格（违规）。在售商品由调用方一并下架。 */
+    /** 撤销已通过的卖家资格（违规），同时撤下其在售与待审核商品。 */
     public void suspend(Long reviewerId, Long userId, String reason) {
         String why = require(reason, "取消资格必须填写理由", 200);
-        User u = requireUser(userId);
+        // 先锁用户行再逐件锁商品（与下单的 用户 → 商品 顺序一致）。与审核通过并发时：审核先提交，
+        // 撤下逐件加锁后读到的是已上架的新状态，照样撤下；撤下先提交，审核读到已下架而失败。
+        User u = users.lockById(userId).orElseThrow(() -> new BusinessException("用户不存在"));
         if (u.getSellerStatus() != SellerStatus.APPROVED) {
             throw new BusinessException("该用户当前不是已通过的卖家");
         }
         u.setSellerStatus(SellerStatus.SUSPENDED);
         u.setSellerReviewedAt(LocalDateTime.now());
         u.setSellerRejectReason(why);
-        // 需求文档 3.4 第 6 条：被取消资格时在售商品自动下架。只动 ON_SALE——
-        // LOCKED 有进行中的订单、SOLD 已成交，强行改状态会破坏订单的状态机。
-        int offShelved = items.offShelfBySeller(userId, List.of(ItemStatus.ON_SALE), LocalDateTime.now());
+        // 需求文档 3.4 第 6 条：被取消资格时在售商品自动下架；待审核商品同样撤回，否则审核通过后会重新上架。
+        // LOCKED 有进行中的订单、SOLD 已成交，强行改状态会破坏订单的状态机，按交易规则结束。
+        int withdrawn = itemService.withdrawAll(userId, "SELLER_SUSPENDED");
         notifications.notify(userId, Notification.Type.SYSTEM, "卖家资格已被取消",
-                "理由：" + why + "。" + (offShelved > 0 ? offShelved + " 件在售商品已下架。" : "")
+                "理由：" + why + "。" + (withdrawn > 0 ? withdrawn + " 件在售或待审核商品已下架。" : "")
                         + "可联系管理员申诉。", "/my/items");
     }
 

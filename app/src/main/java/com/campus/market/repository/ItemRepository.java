@@ -46,11 +46,9 @@ public interface ItemRepository extends JpaRepository<Item, Long>, JpaSpecificat
     int transition(@Param("id") Long id, @Param("from") ItemStatus from, @Param("to") ItemStatus to,
                    @Param("now") LocalDateTime now);
 
-    /** 批量下架某卖家的指定状态商品（卖家资格被取消时用），返回受影响行数。 */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("update Item i set i.status = com.campus.market.domain.ItemStatus.OFF_SHELF, i.updatedAt = :now "
-            + "where i.seller.id = :sellerId and i.status in :from")
-    int offShelfBySeller(@Param("sellerId") Long sellerId, @Param("from") java.util.Collection<ItemStatus> from,
-                         @Param("now") LocalDateTime now);
+    /** 某卖家处于指定状态的商品编号，供逐件加锁撤下（卖家资格取消、账号禁用）。 */
+    @Query("select i.id from Item i where i.seller.id = :sellerId and i.status in :statuses order by i.id")
+    List<Long> findIdsBySellerAndStatusIn(@Param("sellerId") Long sellerId,
+                                          @Param("statuses") java.util.Collection<ItemStatus> statuses);
 
 }

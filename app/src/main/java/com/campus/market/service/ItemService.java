@@ -30,6 +30,8 @@ public class ItemService {
             ItemStatus.DRAFT, ItemStatus.PENDING, ItemStatus.ON_SALE, ItemStatus.REJECTED, ItemStatus.OFF_SHELF);
     /** 公开可见(任何人可打开详情页)的状态。 */
     private static final Set<ItemStatus> PUBLIC = EnumSet.of(ItemStatus.ON_SALE, ItemStatus.LOCKED, ItemStatus.SOLD);
+    /** 卖家失去发布资格时要撤下的状态。LOCKED/SOLD 关联订单，按交易规则结束，不在这里改动。 */
+    private static final Set<ItemStatus> WITHDRAWABLE = EnumSet.of(ItemStatus.ON_SALE, ItemStatus.PENDING);
 
     private final ItemRepository items;
     private final UserRepository users;
@@ -43,6 +45,8 @@ public class ItemService {
     private final NotificationService notifications;
     private final ModerationService moderation;
     private final AdminPermissionService permissions;
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager em;
 
     public ItemService(ItemRepository items, UserRepository users, CategoryRepository categories,
                        ImageStorageService storage, AppProperties props, Clock clock,
@@ -241,6 +245,41 @@ public class ItemService {
         item.setUpdatedAt(now());
     }
 
+    /**
+     * 撤下某卖家全部在售与待审核商品（卖家资格取消），返回撤下件数。
+     * 调用方须已持有该卖家的用户行锁；加锁顺序为 用户 → 商品 → 审核队列，与下单、审核一致。
+     * 逐件加锁后重新判断状态：查询编号之后才提交的审核结果（例如刚通过变为在售）也会被撤下。
+     */
+    public int withdrawAll(Long sellerId, String reason) {
+        int withdrawn = 0;
+        for (Long id : items.findIdsBySellerAndStatusIn(sellerId, WITHDRAWABLE)) {
+            Item item = items.lockById(id).orElseThrow(ItemNotFoundException::new);
+            if (!WITHDRAWABLE.contains(item.getStatus())) continue;
+            moderation.supersedeItem(id);
+            item.setStatus(ItemStatus.OFF_SHELF);
+            item.setOffShelfReason(reason);
+            item.setUpdatedAt(now());
+            withdrawn++;
+        }
+        return withdrawn;
+    }
+
+    /**
+     * 订单取消、超时或退款时释放被占用的商品，返回是否释放成功（商品不在交易中则为 false）。
+     * 调用方须已持有卖家行锁。卖家资格已取消时商品直接下架，不回到公开在售；
+     * 账号禁用是可撤销的状态，商品回到在售，禁用期间由搜索过滤与下单检查拦住。
+     */
+    public boolean releaseLocked(Long itemId, Long sellerId) {
+        User seller = users.findById(sellerId).orElseThrow(() -> new BusinessException("用户不存在"));
+        em.refresh(seller); // 读取加锁后的已提交状态，而不是持久化上下文里的旧值
+        boolean suspended = seller.getSellerStatus() == SellerStatus.SUSPENDED;
+        if (items.transition(itemId, ItemStatus.LOCKED, suspended ? ItemStatus.OFF_SHELF : ItemStatus.ON_SALE, now()) == 0) {
+            return false;
+        }
+        if (suspended) items.findById(itemId).orElseThrow(ItemNotFoundException::new).setOffShelfReason("SELLER_SUSPENDED");
+        return true;
+    }
+
     /** 管理员审核通过：待审核 -> 在售。 */
     public void approve(Long itemId) {
         Item item = items.lockById(itemId).orElseThrow(ItemNotFoundException::new);
@@ -266,12 +305,14 @@ public class ItemService {
         return items.findBySellerIdOrderByCreatedAtDesc(sellerId);
     }
 
-    /** 首页搜索：只展示在售商品；分类、关键字(标题/描述)、价格区间、排序、分页。 */
+    /** 首页搜索：只展示启用卖家的在售商品；分类、关键字(标题/描述)、价格区间、排序、分页。 */
     @Transactional(readOnly = true)
     public Page<Item> search(Long categoryId, String keyword, BigDecimal min, BigDecimal max, String sort, int page) {
         Specification<Item> spec = (root, query, cb) -> {
             List<Predicate> ps = new ArrayList<>();
             ps.add(cb.equal(root.get("status"), ItemStatus.ON_SALE));
+            // 禁用账号的商品不出现在列表里（禁用可撤销，所以不改商品状态，只在读取时过滤）
+            ps.add(cb.isTrue(root.get("seller").get("enabled")));
             if (categoryId != null) {
                 ps.add(cb.equal(root.get("category").get("id"), categoryId));
             }

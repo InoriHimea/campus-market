@@ -8,6 +8,20 @@ import { useSession } from "@/components/session";
 import { Button, Card, Field, inputCls } from "@/components/ui";
 import { Logo } from "@/components/Logo";
 
+/**
+ * 只接受站内路径，避免被构造成开放重定向。不能只看字符串前缀：浏览器把 "\" 当作 "/"，
+ * "/\evil.com" 会被解析成 //evil.com。按浏览器的规则解析后比较源，再只取路径部分。
+ */
+function safeNext(next: string | null): string | null {
+  if (!next) return null;
+  try {
+    const url = new URL(next, window.location.origin);
+    return url.origin === window.location.origin ? url.pathname + url.search + url.hash : null;
+  } catch {
+    return null; // 无法解析的地址一律回到默认页
+  }
+}
+
 function LoginForm() {
   const router = useRouter();
   const next = useSearchParams().get("next");
@@ -24,9 +38,7 @@ function LoginForm() {
       await login(String(f.get("username") ?? ""), String(f.get("password") ?? ""));
       const me = await refresh();
       toast("ok", `欢迎回来，${me?.nickname ?? ""}`);
-      // 只接受站内路径，避免被构造成开放重定向。
-      const safe = next && next.startsWith("/") && !next.startsWith("//") ? next : me?.role === "ADMIN" ? "/admin" : "/";
-      router.push(safe);
+      router.push(safeNext(next) ?? (me?.role === "ADMIN" ? "/admin" : "/"));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "无法连接服务器");
     } finally {

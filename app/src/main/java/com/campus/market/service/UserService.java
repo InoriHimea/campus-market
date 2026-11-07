@@ -55,11 +55,13 @@ public class UserService {
     /** Keep the historical protection against disabling any administrator. */
     public void setEnabled(Long userId, boolean enabled) {
         users.lockAdministration();
-        User u = get(userId);
+        // 锁目标用户行：与下单、付款的参与者锁互斥，禁用提交后新的下单/付款能读到最新状态。
+        User u = users.lockById(userId).orElseThrow(() -> new BusinessException("用户不存在"));
         if (!enabled && u.getAdminRole() != AdminRole.NONE) {
             throw new BusinessException("不能禁用管理员账号");
         }
         u.setEnabled(enabled);
+        // 不改商品状态：禁用可撤销，重新启用后商品自然恢复。禁用期间由搜索过滤隐藏、下单与付款拒绝（OrderService）。
     }
 
     public void setAdminRole(Long operatorId, Long userId, AdminRole adminRole) {

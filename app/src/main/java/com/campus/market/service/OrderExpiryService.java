@@ -1,9 +1,7 @@
 package com.campus.market.service;
 
 import com.campus.market.config.AppProperties;
-import com.campus.market.domain.ItemStatus;
 import com.campus.market.domain.TradeOrder;
-import com.campus.market.repository.ItemRepository;
 import com.campus.market.repository.OrderRepository;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -16,7 +14,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 待付款订单超时自动取消。
- * <p>每个订单在独立事务内处理：订单置为已取消(EXPIRED)与商品 LOCKED -> ON_SALE 必须同成功同失败；
+ * <p>每个订单在独立事务内处理：订单置为已取消(EXPIRED)与释放商品（卖家已被处置时下架）必须同成功同失败；
  * 单个订单失败不影响同批其他订单。两个更新都是条件 UPDATE，与买家同时付款/取消的竞争由行锁串行化，
  * 输给买家的一方更新 0 行，直接跳过，不会出现"已付款又被取消"。
  */
@@ -28,18 +26,18 @@ public class OrderExpiryService {
     static final int BATCH = 200;
 
     private final OrderRepository orders;
-    private final ItemRepository items;
     private final AppProperties props;
     private final TransactionTemplate tx;
     private final CreditService credit;
+    private final ItemService itemService;
 
-    public OrderExpiryService(OrderRepository orders, ItemRepository items, AppProperties props,
-                              TransactionTemplate tx, CreditService credit) {
+    public OrderExpiryService(OrderRepository orders, AppProperties props,
+                              TransactionTemplate tx, CreditService credit, ItemService itemService) {
         this.orders = orders;
-        this.items = items;
         this.props = props;
         this.tx = tx;
         this.credit = credit;
+        this.itemService = itemService;
     }
 
     /** 定时入口。fixedDelay：上一轮结束后再等一个间隔，避免扫描重叠。 */
@@ -83,7 +81,7 @@ public class OrderExpiryService {
             return false;
         }
         TradeOrder order = orders.findById(orderId).orElseThrow();
-        if (items.transition(order.getItem().getId(), ItemStatus.LOCKED, ItemStatus.ON_SALE, now) == 0) {
+        if (!itemService.releaseLocked(order.getItem().getId(), order.getSeller().getId())) {
             // 抛出即回滚上面的订单更新，保持订单与商品状态一致。
             throw new IllegalStateException("超时取消订单时商品不在锁定状态，数据不一致，orderId=" + orderId);
         }

@@ -215,7 +215,8 @@ test("宽度切换：生效、互斥、刷新后保持", async () => {
   await login(page, ADMIN);
   await openAdmin(page, "/admin/users");
 
-  const mainWidth = () => page.$eval("main", (m) => Math.round(m.getBoundingClientRect().width));
+  // f92fab9 起 main 是占满宽度的滚动容器，宽度偏好作用在其内层容器上，量内层才反映切换效果
+  const mainWidth = () => page.$eval("main > div", (m) => Math.round(m.getBoundingClientRect().width));
   const pressed = () => page.$$eval('[aria-label="内容宽度"] button', (bs) =>
     bs.filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.title));
 
@@ -274,9 +275,10 @@ test("商店顶栏：窄屏菜单可开，点链接后收起", async () => {
   });
   assert.ok(clicked, "应能点到“我的订单”");
   await page.waitForFunction(() => location.pathname === "/my/orders", { timeout: 15000 });
-  const stillOpen = await page.evaluate(() => [...document.querySelectorAll("header nav")]
-    .some((n) => getComputedStyle(n).display !== "none"));
-  assert.equal(stillOpen, false, "导航后移动端菜单应收起");
+  // 菜单由路由变化后的 effect 收起，晚于 pathname 更新一个渲染周期，须等待而不是立即断言
+  const closed = await page.waitForFunction(() => ![...document.querySelectorAll("header nav")]
+    .some((n) => getComputedStyle(n).display !== "none"), { timeout: 5000 }).then(() => true, () => false);
+  assert.ok(closed, "导航后移动端菜单应收起");
   await page.close();
 });
 
@@ -337,9 +339,10 @@ test("外部接口页：状态来自接口，身份校验与文本预审的行�
   }
 
   // 身份校验：校外域名必须判为非校园
-  const idCard = await page.evaluateHandle(() => [...document.querySelectorAll("div.rounded-2xl")]
-    .filter((d) => d.textContent.includes("校园身份校验") && d.querySelector("input"))
-    .sort((a, b) => a.textContent.length - b.textContent.length)[0]);
+  // 卡片外观类在 b3a8fbe 改过，按卡片标题定位，不依赖样式类名
+  const cardOf = (title, field) => page.evaluateHandle((t, f) => [...document.querySelectorAll("main h2")]
+    .find((h) => h.textContent.includes(t) && h.parentElement.querySelector(f))?.parentElement, title, field);
+  const idCard = await cardOf("校园身份校验", "input");
   await idCard.evaluate((d) => {
     const el = d.querySelector("input");
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
@@ -353,9 +356,7 @@ test("外部接口页：状态来自接口，身份校验与文本预审的行�
   assert.match(idText, /模拟结果/);
 
   // 文本预审：拦截词 + 外链必须判 HIGH 并列出命中
-  const rvCard = await page.evaluateHandle(() => [...document.querySelectorAll("div.rounded-2xl")]
-    .filter((d) => d.textContent.includes("内容预审") && d.querySelector("textarea"))
-    .sort((a, b) => a.textContent.length - b.textContent.length)[0]);
+  const rvCard = await cardOf("内容预审", "textarea");
   await rvCard.evaluate((d) => {
     const el = d.querySelector("textarea");
     const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;

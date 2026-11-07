@@ -133,6 +133,12 @@ public class ModerationService {
     }
 
     private void applyItem(Item item, boolean approve, String reason) {
+        // 审核结论只对当下未被处置的卖家生效：资格被取消或账号被禁用后，排队中的商品不能再被批准上架。
+        // 只判断这两种撤销状态，不要求重新满足发布前置条件：V5 之前的历史商品的卖家没有认证记录，仍应可审。
+        User seller = item.getSeller();
+        if (approve && (!seller.isEnabled() || seller.getSellerStatus() == SellerStatus.SUSPENDED)) {
+            throw new BusinessException("卖家已被禁用或卖家资格已取消，不能审核通过");
+        }
         item.setStatus(approve ? ItemStatus.ON_SALE : ItemStatus.REJECTED);
         item.setRejectReason(approve ? null : reason);
         item.setUpdatedAt(now());

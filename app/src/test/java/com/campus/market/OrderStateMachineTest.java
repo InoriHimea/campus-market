@@ -40,6 +40,45 @@ class OrderStateMachineTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("禁用卖家：商品从列表隐藏且不能下单；待付款订单不能付款、买家可取消；已付款订单仍可确认收货；重新启用后恢复")
+    void disabledSellerCannotTrade() {
+        User seller = newUser("seller");
+        User buyer = newUser("buyer");
+        Category cat = newCategory("杂项");
+        Item reserved = onSaleItem(seller, cat, "台灯", "35.00");
+        Item listed = onSaleItem(seller, cat, "耳机", "50.00");
+        Item paidItem = onSaleItem(seller, cat, "水杯", "20.00");
+        TradeOrder pending = place(buyer.getId(), reserved.getId());
+        TradeOrder paid = place(buyer.getId(), paidItem.getId());
+        orderService.pay(buyer.getId(), paid.getId());
+
+        userService.setEnabled(seller.getId(), false);
+
+        assertThat(itemService.search(null, null, null, null, null, 0).getContent()).isEmpty();
+        assertThatThrownBy(() -> place(buyer.getId(), listed.getId())).hasMessageContaining("卖家账号已停用");
+        assertThat(statusOf(listed.getId())).isEqualTo(ItemStatus.ON_SALE);
+        long paymentsBefore = paymentRepo.count();
+        assertThatThrownBy(() -> orderService.pay(buyer.getId(), pending.getId())).hasMessageContaining("卖家账号已停用");
+        assertThat(orderStatus(pending.getId())).isEqualTo(OrderStatus.PENDING_PAYMENT);
+        assertThat(paymentRepo.count()).isEqualTo(paymentsBefore);
+
+        orderService.cancel(buyer.getId(), pending.getId());
+        assertThat(statusOf(reserved.getId())).isEqualTo(ItemStatus.ON_SALE);
+        assertThat(itemService.search(null, null, null, null, null, 0).getContent()).isEmpty();
+
+        // 已付款订单不被禁用打断：买家确认收货照常放款
+        orderService.confirm(buyer.getId(), paid.getId());
+        assertThat(orderStatus(paid.getId())).isEqualTo(OrderStatus.COMPLETED);
+        assertThat(statusOf(paidItem.getId())).isEqualTo(ItemStatus.SOLD);
+
+        userService.setEnabled(seller.getId(), true);
+        assertThat(itemService.search(null, null, null, null, null, 0).getContent())
+                .extracting(Item::getId).containsExactlyInAnyOrder(reserved.getId(), listed.getId());
+        assertThat(orderService.place(buyer.getId(), listed.getId(), meetupService.listEnabled().get(0).getId(), null)
+                .getStatus()).isEqualTo(OrderStatus.PENDING_PAYMENT);
+    }
+
+    @Test
     @DisplayName("待付款订单取消后：订单为已取消，商品恢复在售并可被他人再次购买")
     void cancelRestoresStock() {
         User seller = newUser("seller");
