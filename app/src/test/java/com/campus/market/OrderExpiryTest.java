@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.campus.market.domain.*;
+import com.campus.market.service.CreditService;
+import com.campus.market.service.OrderExpiryService;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -12,12 +15,18 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 class OrderExpiryTest extends AbstractIntegrationTest {
 
     @Autowired TransactionTemplate tx;
+    @Autowired CreditService credit;
 
     /** 把订单的下单时间往前推，模拟"已经过去了这么久"，比真的等待可靠。 */
     private void ageOrder(Long orderId, long minutes) {
@@ -115,12 +124,13 @@ class OrderExpiryTest extends AbstractIntegrationTest {
 
     /**
      * 确定性交错，不靠线程调度碰运气：
-     * 事务 T 先对订单行加锁；扫描线程读到该订单已到期，随后在条件 UPDATE 上被行锁阻塞；
-     * 等到扫描确实在等锁，T 完成付款并提交；扫描恢复后按已提交的新状态重判 WHERE，status 已是 PAID，更新 0 行。
+     * 事务 T 按生产顺序先锁买卖双方、再锁订单行；扫描线程读到该订单已到期，随后在锁定参与者时被阻塞；
+     * 等到扫描确实在等锁，T 完成付款并提交；扫描取得锁后按已提交的新状态重判条件 UPDATE，status 已是 PAID，更新 0 行。
+     * 两边加锁顺序一致，不会死锁；扫描若因任何异常（含死锁中止）失败会记录 ERROR 日志，用例据此断言没有失败。
      * 注意：付款本身不检查是否超时，扫描尚未取消之前买家仍可付款(最多宽限一个扫描间隔)；这是有意的宽松策略。
      */
     @Test
-    @DisplayName("并发交错：扫描阻塞在订单行锁上时买家付款提交，扫描重判后不取消该订单，商品保持锁定")
+    @DisplayName("并发交错：扫描阻塞在交易参与者锁上时买家付款提交，扫描重判后不取消该订单且未报错，商品保持锁定")
     void buyerWinsWhenPaymentCommitsWhileScanWaitsOnRowLock() throws Exception {
         User seller = newUser("seller");
         User buyer = newUser("buyer");
@@ -130,8 +140,13 @@ class OrderExpiryTest extends AbstractIntegrationTest {
 
         ExecutorService pool = Executors.newSingleThreadExecutor();
         AtomicReference<Future<Integer>> scan = new AtomicReference<>();
+        Logger expiryLog = (Logger) LoggerFactory.getLogger(OrderExpiryService.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        expiryLog.addAppender(logs);
         try {
             tx.executeWithoutResult(st -> {
+                credit.lockUsers(List.of(buyer.getId(), seller.getId()));
                 jdbc.queryForObject("select id from orders where id = ? for update", Long.class, o.getId());
                 scan.set(pool.submit(() -> expiryService.expireDueOrders()));
                 waitUntilSomeoneWaitsOnLock();
@@ -139,8 +154,11 @@ class OrderExpiryTest extends AbstractIntegrationTest {
             });
             assertThat(scan.get().get(20, TimeUnit.SECONDS)).as("扫描实际取消的订单数").isZero();
         } finally {
+            expiryLog.detachAppender(logs);
             pool.shutdownNow();
         }
+        assertThat(logs.list).as("扫描没有因死锁或其他异常失败")
+                .noneMatch(e -> e.getLevel().isGreaterOrEqual(Level.ERROR));
 
         TradeOrder after = orderRepo.findById(o.getId()).orElseThrow();
         assertThat(after.getStatus()).isEqualTo(OrderStatus.PAID);
