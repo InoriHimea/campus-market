@@ -46,11 +46,16 @@ export default function ChatPage({ params }: { params: Promise<{ id: string }> }
         }
         // Only two things change behind the cursor: report hiding, and the outcome of my own pending messages.
         // Approvals append new IDs, which the forward scan above already returned.
-        // The API accepts at most 100 IDs; any remainder is picked up once earlier ones are decided.
-        const watch = [...records.current.values()].filter((m) => m.senderId === me?.id && m.moderationStatus === "PENDING").map((m) => m.id).slice(0, 100);
-        const changed = await api.get<ChatMessage[]>(`/api/conversations/${id}/messages/updates?through=${cursor.current}${watch.map((w) => `&watch=${w}`).join("")}`);
-        if (!active) return;
-        changed.forEach((m) => records.current.set(m.id, m));
+        // The API accepts at most 100 IDs per call: cover every pending ID each poll so none can starve.
+        const watch = [...records.current.values()].filter((m) => m.senderId === me?.id && m.moderationStatus === "PENDING").map((m) => m.id);
+        let offset = 0;
+        do {
+          const batch = watch.slice(offset, offset + 100);
+          const changed = await api.get<ChatMessage[]>(`/api/conversations/${id}/messages/updates?through=${cursor.current}${batch.map((w) => `&watch=${w}`).join("")}`);
+          if (!active) return;
+          changed.forEach((m) => records.current.set(m.id, m));
+          offset += 100;
+        } while (offset < watch.length);
         setMessages([...records.current.values()].sort((a, b) => a.id - b.id));
         await api.post(`/api/conversations/${id}/read`, { throughId: cursor.current });
         if (active) { setError(""); window.dispatchEvent(new Event("chat-read")); }

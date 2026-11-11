@@ -876,6 +876,15 @@ test("B3：私信审核游标与私图隔离、报价成交价支付、对方确
     await buyer.waitForFunction((id) => !document.querySelector(`[data-message-id="${id}"]`), { timeout: 15000 }, held.id);
     assert.equal(await buyer.evaluate(() => document.body.innerText.includes("待人工审核，仅自己可见")), false);
     assert.equal(await buyer.evaluate((w) => document.body.innerText.split(w).length - 1, reviewWord), 1, "审核通过后发送方只显示一份");
+    // More pending messages than one updates call accepts (100): the 101st must still be watched.
+    const pendingIds = [];
+    for (let i = 0; i < 101; i++) pendingIds.push((await request(buyer, "POST", `/api/conversations/${conversationId}/messages`, { content: `${reviewWord} 批量${i}` })).body.id);
+    await buyer.waitForFunction((n) => document.querySelectorAll('article[data-message-id]').length >= n, { timeout: 15000 }, 101);
+    const last = pendingIds.at(-1);
+    assert.equal((await request(admin, "POST", `/api/admin/moderation/queue/${(await queue(last)).id}/reject`, { reason: "批量回归驳回" })).status, 200);
+    await buyer.waitForFunction((id) => document.querySelector(`[data-message-id="${id}"]`)?.textContent.includes("审核未通过，仅自己可见"), { timeout: 15000 }, last);
+    assert.ok(await buyer.$eval(`[data-message-id="${pendingIds[0]}"]`, (el) => el.textContent.includes("待人工审核，仅自己可见")), "前100条仍为待审");
+    for (const pid of pendingIds.slice(0, 100)) await request(admin, "POST", `/api/admin/moderation/queue/${(await queue(pid)).id}/reject`, { reason: "回归清理" });
     await buyer.evaluate(() => {
       const input = document.querySelector('input[aria-label="私信图片"]');
       const transfer = new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGPwd3tKEmIY1TCqYfhqAABe7noQUrS/JQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0))], "private.png", { type: "image/png" }));
