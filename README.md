@@ -29,7 +29,7 @@ BACKEND_URL=http://127.0.0.1:8088 npm run build && BACKEND_URL=http://127.0.0.1:
 
 ### 前端端到端测试
 
-真实Chromium共16个用例，覆盖B1至B7与响应式/会话安全。后端 `mvn verify` 239次全过（234个 `@Test` 加 `@RepeatedTest(5)`）；生产构建后16个用例在隔离环境（独立新库，部署机器时区UTC）连续两轮全部通过（2026-11-12）。
+真实Chromium共16个用例，覆盖B1至B7与响应式/会话安全。后端 `mvn verify` 239次全过（234个 `@Test` 加 `@RepeatedTest(5)`）；生产构建后16个用例在隔离环境（独立新库，后端与测试进程时区UTC）连续两轮全部通过（2026-11-12，macOS 26.4、JDK 21.0.10、PostgreSQL 18.4、Node.js 26、Google Chrome 157）。
 
 前置：后端与前端都在运行，库里有演示数据。然后：
 
