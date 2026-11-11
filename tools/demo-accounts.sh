@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 JAVA="${JAVA_HOME:-/home/coder/dev/jdk}/bin/java"
 JAR="app/target/campus-market-1.0.0.jar"
-[[ -f "$JAR" ]] || { echo 'Build the application JAR in Coder first.' >&2; exit 1; }
+[[ -f "$JAR" ]] || { echo 'Build the application JAR first (mvn -DskipTests package).' >&2; exit 1; }
 TEMP=$(mktemp -d)
 trap 'rm -rf "$TEMP"' EXIT
 python3 - "$JAR" "$TEMP" <<'PY'
