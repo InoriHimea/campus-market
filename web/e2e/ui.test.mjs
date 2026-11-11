@@ -20,7 +20,7 @@ const BUYER = { username: "zhangsan", password: process.env.SEED_USER_PASSWORD ?
 
 const CHROME_CANDIDATES = [
   process.env.CHROME_PATH,
-  `${process.env.HOME}/.omp/puppeteer/chrome/mac_arm-150.0.7871.24/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`,
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/usr/bin/chromium",
   "/usr/bin/google-chrome",
 ].filter(Boolean);
@@ -872,6 +872,10 @@ test("B3：私信审核游标与私图隔离、报价成交价支付、对方确
     const heldQueue = await queue(held.id);
     await approveQueued(heldQueue);
     await seller.waitForFunction((w) => document.body.innerText.includes(w), { timeout: 15000 }, reviewWord);
+    // The sender's page polls forward from its cursor; the old PENDING copy must be replaced via the updates endpoint.
+    await buyer.waitForFunction((id) => !document.querySelector(`[data-message-id="${id}"]`), { timeout: 15000 }, held.id);
+    assert.equal(await buyer.evaluate(() => document.body.innerText.includes("待人工审核，仅自己可见")), false);
+    assert.equal(await buyer.evaluate((w) => document.body.innerText.split(w).length - 1, reviewWord), 1, "审核通过后发送方只显示一份");
     await buyer.evaluate(() => {
       const input = document.querySelector('input[aria-label="私信图片"]');
       const transfer = new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGPwd3tKEmIY1TCqYfhqAABe7noQUrS/JQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0))], "private.png", { type: "image/png" }));

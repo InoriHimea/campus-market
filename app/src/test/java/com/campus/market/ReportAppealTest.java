@@ -165,9 +165,12 @@ class ReportAppealTest extends AbstractIntegrationTest {
         mvc.perform(as(report("MESSAGE",pending,false),f.buyer)).andExpect(status().isForbidden());
         long report=submit(f.buyer,"MESSAGE",message,false);
         mvc.perform(as(get("/api/reports/"+report),f.other)).andExpect(status().isForbidden());
+        long buyerCursor=chat.page(f.buyer.getId(),conversation,0,50).nextSince(),sellerCursor=chat.page(f.seller.getId(),conversation,0,50).nextSince();
         mvc.perform(as(resolve(report,"HIDE_MESSAGE"),f.admin)).andExpect(status().isOk());
-        for(User participant:new User[]{f.buyer,f.seller}) {
-            assertThat(chat.page(participant.getId(),conversation,0,50).content()).anySatisfy(m->{
+        // Both cursors are already past the message: the hide must arrive through updates, not a forward scan.
+        assertThat(chat.page(f.buyer.getId(),conversation,buyerCursor,50).content()).isEmpty();
+        for(long[] viewer:new long[][]{{f.buyer.getId(),buyerCursor},{f.seller.getId(),sellerCursor}}) {
+            assertThat(chat.updates(viewer[0],conversation,viewer[1],java.util.List.of())).anySatisfy(m->{
                 assertThat(m.id()).isEqualTo(message);assertThat(m.moderationStatus()).isEqualTo("HIDDEN");
                 assertThat(m.content()).isNull();assertThat(m.imageUrl()).isNull();
             });

@@ -26,6 +26,8 @@ public class ChatApiController {
     public ChatService.ConversationDto get(@PathVariable Long id){return chat.get(CurrentUser.idOrNull(),id);}
     @GetMapping("/conversations/{id:\\d+}/messages")
     public ChatService.MessagePage page(@PathVariable Long id,@RequestParam(defaultValue="0") long since,@RequestParam(defaultValue="50") int limit){return chat.page(CurrentUser.idOrNull(),id,since,limit);}
+    @GetMapping("/conversations/{id:\\d+}/messages/updates")
+    public List<ChatService.MessageDto> updates(@PathVariable Long id,@RequestParam long through,@RequestParam(defaultValue="") List<Long> watch){return chat.updates(CurrentUser.idOrNull(),id,through,watch);}
     @PostMapping("/conversations/{id:\\d+}/messages")
     public ChatService.MessageDto text(@PathVariable Long id,@RequestBody Text r){return chat.text(CurrentUser.idOrNull(),id,r.content());}
     @PostMapping(value="/conversations/{id:\\d+}/images",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)

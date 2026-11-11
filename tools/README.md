@@ -12,7 +12,7 @@ bash tools/demo-accounts.sh admin
 
 允许用户名：admin、reviewer、support、zhangsan、lisi、wangwu、zhaoliu。不存在时分别创建超级管理员、审核员、客服或普通用户；zhaoliu新建默认禁用。已有用户只重置密码，保留角色、启用状态、校园认证与卖家资格。清除该用户名登录节流并同事务写入DEMO_PASSWORD_RESET审计。
 
-数据库连接读取DB_URL、DB_USER、DB_PASSWORD；默认指向本工作区55433端口campus_market及postgres用户，不读取或打印凭据。需要数据库凭据时由已配置环境提供，不把密码写到命令行。
+数据库连接读取DB_URL、DB_USER、DB_PASSWORD；默认指向本工作区55433端口campus_market及postgres用户，不读取或打印凭据。需要数据库凭据时由已配置环境提供，不把密码写到命令行。Java取`$JAVA_HOME/bin/java`，未设置JAVA_HOME时用PATH中的java（需JDK 21）。
 
 工具不伪造校园认证或卖家资格；登录后通过模拟校园认证、申请卖家、管理员审核完成演示准备。访问入口为前端3000端口。
 

@@ -29,7 +29,7 @@ BACKEND_URL=http://127.0.0.1:8088 npm run build && BACKEND_URL=http://127.0.0.1:
 
 ### 前端端到端测试
 
-真实Chromium共16个用例，覆盖B1至B7与响应式/会话安全。后端 `mvn verify` 238次全过（233个 `@Test` 加 `@RepeatedTest(5)`）；生产构建后16个用例在隔离环境（独立新库，部署机器时区UTC）连续两轮全部通过（2026-11-07）。
+真实Chromium共16个用例，覆盖B1至B7与响应式/会话安全。后端 `mvn verify` 239次全过（234个 `@Test` 加 `@RepeatedTest(5)`）；生产构建后16个用例在隔离环境（独立新库，部署机器时区UTC）连续两轮全部通过（2026-11-12）。
 
 前置：后端与前端都在运行，库里有演示数据。然后：
 
@@ -38,7 +38,7 @@ cd web
 CHROME_PATH=/path/to/chrome npm run e2e
 ```
 
-Chromium 路径依次尝试 `CHROME_PATH`、用户目录下的 puppeteer 缓存、`/usr/bin/chromium`、`/usr/bin/google-chrome`。用例之间互相独立（各自一个浏览器上下文），危险操作类用例结束会把数据还原。**注意不要并发运行两份**：它们共用同一个数据库，会互相干扰。
+Chromium 路径依次尝试 `CHROME_PATH`、macOS 的 `/Applications/Google Chrome.app`、`/usr/bin/chromium`、`/usr/bin/google-chrome`。用例之间互相独立（各自一个浏览器上下文），危险操作类用例结束会把数据还原。**注意不要并发运行两份**：它们共用同一个数据库，会互相干扰。
 
 ## 账号体系：校园认证与卖家资格
 
@@ -103,7 +103,7 @@ Chromium 路径依次尝试 `CHROME_PATH`、用户目录下的 puppeteer 缓存�
 
 面交预约仅由已付款订单双方操作：一方提出未来时间与启用中的地点，另一方确认；提出者不能自行确认。预约不是核销凭据，不替代付款、收货或核销码，订单最终状态仍由原交易状态机管理。
 
-聊天图片直接存数据库BYTEA，最大3MiB、按文件头校验，须参与者鉴权；不在公开目录。待审消息批准时追加新可见编号，避免增量游标错过审批结果。报价24小时有效；无新增配置。界面入口 `/messages`、`/chat/[id]`、`/my/offers` 和订单内面交预约。
+聊天图片直接存数据库BYTEA，最大3MiB、按文件头校验，须参与者鉴权；不在公开目录。待审消息批准时追加新可见编号，避免增量游标错过审批结果。游标之前的变化（举报隐藏、本人待审消息的审核结果）由 `GET /api/conversations/{id}/messages/updates?through=游标&watch=编号` 返回（watch 最多100个，只匹配本人发送的消息），前端轮询不重扫历史。报价24小时有效；无新增配置。界面入口 `/messages`、`/chat/[id]`、`/my/offers` 和订单内面交预约。
 
 ## 内容预审与人工复核
 

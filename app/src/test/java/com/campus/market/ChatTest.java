@@ -84,6 +84,18 @@ class ChatTest extends AbstractIntegrationTest {
         var next=chat.page(f.seller.getId(),f.cid,page.nextSince(),1);
         assertThat(next.content()).singleElement().extracting(ChatService.MessageDto::id).isEqualTo(b.id());assertThat(next.hasMore()).isFalse();
     }
+    @Test void updatesBehindCursorReturnOnlyOwnWatchedOutcomes(){
+        Fixture f=fixture();var pending=chat.text(f.buyer.getId(),f.cid,"请提供发票");chat.text(f.buyer.getId(),f.cid,"你好");
+        long through=chat.page(f.buyer.getId(),f.cid,0,50).nextSince();
+        // Watching another user's pending ID must not reveal it.
+        assertThat(chat.updates(f.seller.getId(),f.cid,through,List.of(pending.id()))).isEmpty();
+        assertThatThrownBy(()->chat.updates(f.outsider.getId(),f.cid,through,List.of())).isInstanceOf(ForbiddenException.class);
+        assertThat(chat.updates(f.buyer.getId(),f.cid,through,List.of())).isEmpty();
+        moderation.decide(f.admin.getId(),queueFor(pending.id()),false,"不适合发送");
+        assertThat(chat.updates(f.buyer.getId(),f.cid,through,List.of(pending.id()))).singleElement()
+                .satisfies(m->{assertThat(m.id()).isEqualTo(pending.id());assertThat(m.moderationStatus()).isEqualTo("REJECTED");});
+        assertThat(chat.updates(f.seller.getId(),f.cid,through,List.of(pending.id()))).isEmpty();
+    }
     @Test void rolledBackMessageProducesNeitherNotificationNorPush(){
         Fixture f=fixture();
         int before=pushes.history("user:"+f.seller.getId()).size();

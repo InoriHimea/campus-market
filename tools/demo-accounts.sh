@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-JAVA="${JAVA_HOME:-/home/coder/dev/jdk}/bin/java"
+JAVA="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 JAR="app/target/campus-market-1.0.0.jar"
 [[ -f "$JAR" ]] || { echo 'Build the application JAR first (mvn -DskipTests package).' >&2; exit 1; }
 TEMP=$(mktemp -d)

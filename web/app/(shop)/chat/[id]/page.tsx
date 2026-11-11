@@ -35,19 +35,22 @@ export default function ChatPage({ params }: { params: Promise<{ id: string }> }
         const c = await api.get<Conversation>(`/api/conversations/${id}`);
         if (!active) return;
         setConversation(c);
-        // Rescan history so report enforcement can replace cached messages with
-        // HIDDEN tombstones even when their IDs precede the append cursor.
-        let since = 0;
         let more = true;
         while (more && active) {
+          const since = cursor.current;
           const page = await api.get<MessagePage>(`/api/conversations/${id}/messages?since=${since}&limit=50`);
           if (!active) return;
           page.content.forEach((m) => records.current.set(m.id, m));
           cursor.current = Math.max(cursor.current, page.nextSince);
           more = page.hasMore && page.nextSince > since;
-          since = page.nextSince;
         }
+        // Only two things change behind the cursor: report hiding, and the outcome of my own pending messages.
+        // Approvals append new IDs, which the forward scan above already returned.
+        // The API accepts at most 100 IDs; any remainder is picked up once earlier ones are decided.
+        const watch = [...records.current.values()].filter((m) => m.senderId === me?.id && m.moderationStatus === "PENDING").map((m) => m.id).slice(0, 100);
+        const changed = await api.get<ChatMessage[]>(`/api/conversations/${id}/messages/updates?through=${cursor.current}${watch.map((w) => `&watch=${w}`).join("")}`);
         if (!active) return;
+        changed.forEach((m) => records.current.set(m.id, m));
         setMessages([...records.current.values()].sort((a, b) => a.id - b.id));
         await api.post(`/api/conversations/${id}/read`, { throughId: cursor.current });
         if (active) { setError(""); window.dispatchEvent(new Event("chat-read")); }

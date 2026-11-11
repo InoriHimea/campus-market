@@ -57,6 +57,18 @@ public class ChatService {
         long cursor=window.isEmpty()?since:window.get(window.size()-1).getId();
         return new MessagePage(window.stream().filter(m->m.getSenderId().equals(uid)||"APPROVED".equals(m.getModerationStatus())||"HIDDEN".equals(m.getModerationStatus())).map(this::dto).toList(),cursor,more);
     }
+    /**
+     * Changes behind an already scanned cursor, so polling clients need not rescan history:
+     * report-hidden tombstones, plus the caller's own watched messages (pending ones become SUPERSEDED or REJECTED).
+     * Approval and appeal restoration append new IDs, which the cursor scan returns.
+     */
+    public List<MessageDto> updates(Long uid,Long id,long through,List<Long> watch){
+        require(uid,id,false);
+        List<Long> ids=watch==null?List.of():watch;
+        if(through<0||ids.size()>100||ids.stream().anyMatch(Objects::isNull))throw new BusinessException("消息游标或关注列表不正确");
+        // An empty IN list is not portable SQL; message IDs start at 1, so 0 matches nothing.
+        return messages.updates(id,through,uid,ids.isEmpty()?List.of(0L):ids).stream().map(this::dto).toList();
+    }
     public MessageDto text(Long uid,Long id,String text){
         if(text==null||text.isBlank()||text.trim().length()>2000)throw new BusinessException("消息须为 1-2000 个字符");
         Conversation c=require(uid,id,true);
